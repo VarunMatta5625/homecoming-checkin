@@ -48,7 +48,36 @@ const defaults: Prefs = {
   eventCursor: 0,
 }
 
-export const prefs = createStore<Prefs>(defaults, 'gh26.prefs')
+const ROLES = ['volunteer', 'staff', 'admin', 'dev']
+const isSession = (v: unknown): v is Session => {
+  const s = v as Session | null
+  return !!s && typeof s === 'object' && typeof s.actorId === 'string' && typeof s.email === 'string' && typeof s.name === 'string' && ROLES.includes(s.role)
+}
+
+const NULLABLE_TEXT = ['counter', 'campusCode']
+const NULLABLE_TIME = ['rosterAt', 'lastSyncAt']
+
+/** Saved prefs can be damaged or edited by hand. Keep a value only when it has the right type; otherwise use the default. */
+function cleanPrefs(p: Prefs, init: Prefs): Prefs {
+  const out: Record<string, unknown> = { ...p }
+  const was = p as unknown as Record<string, unknown>
+  for (const [k, d] of Object.entries(init)) {
+    const v = was[k]
+    if (k === 'session') continue
+    const ok = NULLABLE_TEXT.includes(k) ? v === null || typeof v === 'string'
+      : NULLABLE_TIME.includes(k) ? v === null || typeof v === 'number'
+      : typeof v === typeof d
+    if (!ok) out[k] = d
+  }
+  const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0)
+  out.partyCursor = count(p.partyCursor)
+  out.eventCursor = count(p.eventCursor)
+  if (!isSession(p.session)) out.session = null
+  if (!['auto', 'light', 'dark'].includes(p.theme)) out.theme = 'auto'
+  return out as unknown as Prefs
+}
+
+export const prefs = createStore<Prefs>(defaults, 'gh26.prefs', cleanPrefs)
 
 // Persist the device id on first run, and replace an old one that is not a UUID (the database needs a real UUID).
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

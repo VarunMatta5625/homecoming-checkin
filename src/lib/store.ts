@@ -1,12 +1,19 @@
 import { useSyncExternalStore } from 'react'
 
 /** Tiny external store, optionally persisted to localStorage. */
-export function createStore<T extends object>(init: T, key?: string) {
+export function createStore<T extends object>(init: T, key?: string, clean?: (saved: T, init: T) => T) {
   let state: T = init
+  /** Saved text to state: anything that is not an object is ignored, and `clean` drops values of the wrong type. */
+  const parse = (raw: string): T => {
+    const saved: unknown = JSON.parse(raw)
+    if (saved === null || typeof saved !== 'object' || Array.isArray(saved)) return init
+    const merged = { ...init, ...saved } as T
+    return clean ? clean(merged, init) : merged
+  }
   if (key) {
     try {
       const raw = localStorage.getItem(key)
-      if (raw) state = { ...init, ...JSON.parse(raw) }
+      if (raw) state = parse(raw)
     } catch {
       /* corrupt or unavailable storage: start from defaults */
     }
@@ -35,7 +42,7 @@ export function createStore<T extends object>(init: T, key?: string) {
     addEventListener('storage', (e) => {
       if (e.key !== key || e.newValue == null) return
       try {
-        state = { ...init, ...JSON.parse(e.newValue) }
+        state = parse(e.newValue)
         subs.forEach((f) => f())
       } catch {
         /* ignore a half-written value */
