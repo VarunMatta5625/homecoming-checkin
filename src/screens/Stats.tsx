@@ -4,11 +4,15 @@ import { Screen } from '../components/layout.tsx'
 import { Banner, Btn, Empty, Icon, Seg } from '../components/ui.tsx'
 import type { IconName } from '../components/sprite.ts'
 import { schoolShort } from '../lib/config.ts'
-import { useCounters } from '../lib/counters.ts'
+import { useCampus } from '../lib/campus.ts'
+import { KIND_OF_STAGE, useCounters } from '../lib/counters.ts'
+import { STAGE_LABEL, stagesOf } from '../lib/stage.ts'
 import { ago, fmtTime, plural } from '../lib/format.ts'
 import { useNow, useRoster, useSyncStatus } from '../lib/hooks.ts'
+import { headsOf, type Kinds } from '../lib/state.ts'
+import type { Checkpoint } from '../lib/types.ts'
 import { prefs } from '../lib/prefs.ts'
-import { arrivalSeries, computeStats, filterOn, gateRows, filterOptions, matches, NO_FILTER, pct, type Filter, type Row, type Stats } from '../lib/stats.ts'
+import { arrivalSeries, computeStats, counterRows, filterOn, filterOptions, matches, NO_FILTER, pct, stageTally, type Filter, type Row, type Stats } from '../lib/stats.ts'
 import { createStore } from '../lib/store.ts'
 import { kickSync, retryFailed } from '../lib/sync.ts'
 import { Card, Donut, Grid, GridKey, Legend, Pair, ProgressRow, SortToggle, StackBar, Timeline, type Seg as SegData } from './StatsCharts.tsx'
@@ -37,6 +41,7 @@ export function StatsScreen() {
   const navigate = useNavigate()
   const status = useSyncStatus()
   const counters = useCounters()
+  const campus = useCampus()
   const lastSyncAt = prefs.use().lastSyncAt
   const now = useNow(30000)
   const { tab, filter } = view.use()
@@ -90,7 +95,10 @@ export function StatsScreen() {
   }
 
   // A retired counter drops off the list, unless it already has scans that count in the totals.
-  const gates = gateRows(counters.filter((c) => c.active || rows.some((r) => r.st.enteredCounter === c.code)), rows)
+  const counterCards = stagesOf(campus.securityStep).map((stage) => ({
+    stage,
+    rows: counterRows(counters.filter((c) => c.kind === KIND_OF_STAGE[stage] && (c.active || rows.some((r) => r.st.stages[stage].byCounter[c.code]))), rows, stage),
+  }))
   const alerts: Alert[] = []
   if (status.failed) alerts.push({ icon: 'alert', text: plural(status.failed, 'sync') + ' failed on this phone. Tap to retry', go: () => void retryFailed() })
   if (s.review) alerts.push({ icon: 'flag', text: plural(s.review, 'party', 'parties') + (s.review === 1 ? ' needs review' : ' need review'), go: () => navigate('/stats/review') })
@@ -175,7 +183,7 @@ export function StatsScreen() {
             <Btn kind="secondary" auto onClick={clear}>Clear filters</Btn>
           </Empty>
         ) : tab === 'entry' ? (
-          <EntryTab s={s} rows={rows} gates={gates} now={now} />
+          <EntryTab s={s} rows={rows} counterCards={counterCards} stages={stagesOf(campus.securityStep)} now={now} />
         ) : (
           <BreakdownTab s={s} all={all} filter={filter} pick={pick} />
         )}
@@ -215,17 +223,16 @@ export function StatsScreen() {
   )
 }
 
-function EntryTab({ s, rows, gates, now }: { s: Stats; rows: Row[]; gates: ReturnType<typeof gateRows>; now: number }) {
+function EntryTab({ s, rows, counterCards, stages, now }: { s: Stats; rows: Row[]; counterCards: { stage: Checkpoint; rows: ReturnType<typeof counterRows> }[]; stages: Checkpoint[]; now: number }) {
   const series = useMemo(() => arrivalSeries(rows, now, s.expected, s.arrived), [rows, now, s.expected, s.arrived])
-  const [a, sp, ch] = s.split.arr
-  const [ea, es, ec] = s.split.exp
-  const split = (v: [number, number, number], est: boolean): SegData[] => [
-    { n: v[0], cls: 'q5', label: 'Alumni', est },
-    { n: v[1], cls: 'q3', label: 'Spouses', est },
-    { n: v[2], cls: 'q2', label: 'Children', est },
+  const kindSegs = (k: Kinds): SegData[] => [
+    { n: k.alumnus, cls: 'q5', label: 'Alumni' },
+    { n: k.spouse, cls: 'q3', label: 'Spouses' },
+    { n: k.kids, cls: 'q2', label: 'Kids' },
   ]
+  const inKinds = s.kinds.stages.entry
+  const regKinds = s.kinds.registered
   const walkPct = s.arrived ? Math.round((s.walkIns.people / s.arrived) * 100) : 0
-  const gateTotal = gates.reduce((n, g) => n + g.n, 0)
   const projText = !series ? null : series.done ? '80% are already here.' : series.slow ? 'The pace is too slow to name a time for 80%.' : series.eta ? 'At this pace, 80% are here by ' + fmtTime(series.eta) + '. ' + Math.ceil(s.expected * 0.8) + ' of ' + s.expected + '.' : null
   return (
     <>
@@ -246,15 +253,22 @@ function EntryTab({ s, rows, gates, now }: { s: Stats; rows: Row[]; gates: Retur
           <span className="t-sub muted">No check-ins yet. The first scan shows up here.</span>
         )}
       </Card>
+      <Card title="Through each stage" sub="people">
+        <div className="stack">
+          {stages.map((stage) => (
+            <ProgressRow key={stage} wide label={STAGE_LABEL[stage]} name={STAGE_LABEL[stage]} t={stageTally(s, stage)} />
+          ))}
+        </div>
+        <span className="t-cap muted">Out of {headsOf(regKinds)} registered. Each stage counts at most who the one before it counted.</span>
+      </Card>
       <Card title="Who’s here" sub="people">
         <div className="st-split">
-          <span className="t-sub"><b>Expected</b> <span className="muted">{s.expected}</span></span>
-          <StackBar tall aria={'Expected: ' + ea + ' alumni, ' + es + ' spouses, ' + ec + ' children'} segs={split(s.split.exp, false)} />
-          <span className="t-sub"><b>Arrived</b> <span className="muted">{s.arrived} · estimated</span></span>
-          <StackBar tall aria={'Arrived, estimated: ' + a + ' alumni, ' + sp + ' spouses, ' + ch + ' children'} segs={split(s.split.arr, true)} />
+          <span className="t-sub"><b>Registered</b> <span className="muted">{headsOf(regKinds)}</span></span>
+          <StackBar tall aria={'Registered: ' + regKinds.alumnus + ' alumni, ' + regKinds.spouse + ' spouses, ' + regKinds.kids + ' kids'} segs={kindSegs(regKinds)} />
+          <span className="t-sub"><b>Event check-in</b> <span className="muted">{headsOf(inKinds)}</span></span>
+          <StackBar tall aria={'Checked in: ' + inKinds.alumnus + ' alumni, ' + inKinds.spouse + ' spouses, ' + inKinds.kids + ' kids'} segs={kindSegs(inKinds)} />
         </div>
-        <Legend segs={split(s.split.exp, false).map((g) => ({ ...g, n: g.n }))} />
-        <span className="t-cap muted">Striped = estimated. The gate counts heads, not who. Arrived is split by filling alumni first, then spouses, then children.</span>
+        <Legend segs={kindSegs(regKinds)} />
       </Card>
       <Card title="Walk-ins vs pre-registered" sub={'of ' + s.arrived + ' arrived'}>
         <StackBar aria={s.arrived - s.walkIns.people + ' pre-registered, ' + s.walkIns.people + ' walk-ins'} segs={[{ n: s.arrived - s.walkIns.people, cls: 'seg-arr', label: 'Pre-registered' }, { n: s.walkIns.people, cls: 'seg-exp', label: 'Walk-ins' }]} />
@@ -263,14 +277,20 @@ function EntryTab({ s, rows, gates, now }: { s: Stats; rows: Row[]; gates: Retur
           <span><i className="seg-exp" />Walk-ins <b>{s.walkIns.people}</b> · {walkPct}% · {plural(s.walkIns.parties, 'party', 'parties')}</span>
         </div>
       </Card>
-      <Card title="Check-ins by gate">
-        {gates.map((g) => (
-          <div key={g.code} className="stack" style={{ gap: 4 }}>
-            <div className="st-h"><span className="t-head" style={{ fontSize: 15 }}>{g.label}</span><span className="t-sub"><b>{g.n}</b> · {gateTotal ? Math.round((g.n / gateTotal) * 100) : 0}%</span></div>
-            <span className="prow" style={{ gridTemplateColumns: '1fr', minHeight: 14 }}><span className="bar"><i style={{ width: (gateTotal ? (g.n / gateTotal) * 100 : 0) + '%' }} /></span></span>
-          </div>
-        ))}
-      </Card>
+      {counterCards.map(({ stage, rows: cr }) => {
+        const total = cr.reduce((n, g) => n + g.n, 0)
+        if (stage === 'security' || stage === 'dinner' ? total === 0 : false) return null
+        return (
+          <Card key={stage} title={STAGE_LABEL[stage] + ' by counter'}>
+            {cr.map((g) => (
+              <div key={g.code} className="stack" style={{ gap: 4 }}>
+                <div className="st-h"><span className="t-head" style={{ fontSize: 15 }}>{g.label}</span><span className="t-sub"><b>{g.n}</b> · {total ? Math.round((g.n / total) * 100) : 0}%</span></div>
+                <span className="prow" style={{ gridTemplateColumns: '1fr', minHeight: 14 }}><span className="bar"><i style={{ width: (total ? (g.n / total) * 100 : 0) + '%' }} /></span></span>
+              </div>
+            ))}
+          </Card>
+        )
+      })}
     </>
   )
 }

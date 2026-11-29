@@ -1,49 +1,103 @@
-import type { Party, ScanEvent } from './types.ts'
+import type { Checkpoint, Party, ScanEvent } from './types.ts'
+
+/** Who came: the alumnus (0 or 1), spouses and kids. Every stage records its own. */
+export interface Kinds {
+  alumnus: number
+  spouse: number
+  kids: number
+}
+export const NO_ONE: Kinds = { alumnus: 0, spouse: 0, kids: 0 }
+export const headsOf = (k: Kinds) => k.alumnus + k.spouse + k.kids
+export const addKinds = (a: Kinds, b: Kinds): Kinds => ({ alumnus: a.alumnus + b.alumnus, spouse: a.spouse + b.spouse, kids: a.kids + b.kids })
+/** Never below zero: what is left of a cap after what has been used. */
+export const leftOf = (cap: Kinds, used: Kinds): Kinds => ({
+  alumnus: Math.max(0, cap.alumnus - used.alumnus),
+  spouse: Math.max(0, cap.spouse - used.spouse),
+  kids: Math.max(0, cap.kids - used.kids),
+})
+
+/** The party as registered: the alumnus, a spouse if the guest list says yes or maybe, the kids, plus whatever an admin added. */
+export const registeredKinds = (p: Party): Kinds => ({ alumnus: 1, spouse: (p.spouse === 'no' ? 0 : 1) + p.extraSpouse, kids: p.children + p.extraKids })
+
+/** A head count with no breakdown (an older phone, an old row): alumnus first, then spouse, then kids. Same rule as the server. */
+export function splitHeads(heads: number, cap: Kinds): Kinds {
+  const alumnus = Math.min(1, heads)
+  const spouse = Math.min(cap.spouse, heads - alumnus)
+  return { alumnus, spouse, kids: heads - alumnus - spouse }
+}
+
+/** Who one scan counted. Rows saved before migration 14 have only qty. */
+export function eventKinds(e: ScanEvent, party: Party): Kinds {
+  if (e.alumnus != null || e.spouse != null || e.kids != null) return { alumnus: e.alumnus ?? 0, spouse: e.spouse ?? 0, kids: e.kids ?? 0 }
+  return splitHeads(e.qty, registeredKinds(party))
+}
+
+/** One stage's live total for one party. */
+export interface StageTotal extends Kinds {
+  heads: number
+  /** Earliest live scan at this stage. */
+  firstAt: number | null
+  firstCounter: string | null
+  firstBy: string | null
+  /** Heads counted at each counter (a party can come in parts, at different counters). */
+  byCounter: Record<string, number>
+}
 
 export interface PartyState {
   partyId: string
-  /** People on the pass: the most the gate can check in. */
+  /** People on the pass: the most the first stage can check in. */
   entitled: number
+  registered: Kinds
+  /** Live totals by stage. */
+  stages: Record<Checkpoint, StageTotal>
+  /** Event check-in ('entry'): arrived. Kept as it was before stages existed. */
   entered: boolean
   enteredAt: number | null
   headcount: number | null
   enteredCounter: string | null
   enteredBy: string | null
-  duplicateEntry: boolean
   possibleDuplicate: boolean
   needsReview: boolean
 }
 
+const STAGES: Checkpoint[] = ['security', 'entry', 'dinner']
+
 /**
- * Derived state, never stored (invariant 5). Mirrors the SQL view party_state:
- * live = 'entry' passes not voided; earliest entry wins. Events from another checkpoint (the shared database may still
- * hold old dinner scans) are ignored.
+ * Derived state, never stored (invariant 5). Mirrors the SQL view party_state: a stage's total is the sum of its passes
+ * that were not voided, by kind. A party can come in parts, so there is no "first entry wins".
  */
 export function partyState(party: Party, events: ScanEvent[]): PartyState {
-  const entries = liveEvents(events)
-    .sort((a, b) => a.clientAt - b.clientAt || (a.receivedAt ?? Infinity) - (b.receivedAt ?? Infinity))
-  const first = entries[0]
+  const stages = {} as Record<Checkpoint, StageTotal>
+  for (const cp of STAGES) {
+    const live = liveEvents(events, cp).sort((a, b) => a.clientAt - b.clientAt || (a.receivedAt ?? Infinity) - (b.receivedAt ?? Infinity))
+    const sum = live.reduce((t, e) => addKinds(t, eventKinds(e, party)), NO_ONE)
+    const first = live[0]
+    const byCounter: Record<string, number> = {}
+    for (const e of live) byCounter[e.counter] = (byCounter[e.counter] ?? 0) + headsOf(eventKinds(e, party))
+    stages[cp] = { ...sum, heads: headsOf(sum), firstAt: first?.clientAt ?? null, firstCounter: first?.counter ?? null, firstBy: first?.actorName ?? null, byCounter }
+  }
+  const entry = stages.entry
   const possibleDuplicate = party.possibleDuplicateOf !== null
-  const duplicateEntry = entries.length > 1
   return {
     partyId: party.id,
     entitled: party.partySize,
-    entered: !!first,
-    enteredAt: first?.clientAt ?? null,
-    headcount: first?.qty ?? null,
-    enteredCounter: first?.counter ?? null,
-    enteredBy: first?.actorName ?? null,
-    duplicateEntry,
+    registered: registeredKinds(party),
+    stages,
+    entered: entry.heads > 0,
+    enteredAt: entry.firstAt,
+    headcount: entry.heads > 0 ? entry.heads : null,
+    enteredCounter: entry.firstCounter,
+    enteredBy: entry.firstBy,
     possibleDuplicate,
     needsReview: possibleDuplicate,
   }
 }
 
-/** Check-ins that count: entry passes that have not been voided. */
-export function liveEvents(events: ScanEvent[]): ScanEvent[] {
+/** Scans that count: passes that have not been voided (one stage, or every stage). */
+export function liveEvents(events: ScanEvent[], checkpoint?: Checkpoint): ScanEvent[] {
   const voided = new Set<string>()
   for (const e of events) if (e.action === 'void' && e.voidsEventId) voided.add(e.voidsEventId)
-  return events.filter((e) => e.action === 'pass' && e.checkpoint === 'entry' && !voided.has(e.id))
+  return events.filter((e) => e.action === 'pass' && (!checkpoint || e.checkpoint === checkpoint) && !voided.has(e.id))
 }
 
 export function groupByParty(events: ScanEvent[]): Map<string, ScanEvent[]> {

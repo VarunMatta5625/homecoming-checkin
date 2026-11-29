@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { REASONS_UNDO } from '../lib/config.ts'
 import { counterLabel } from '../lib/counters.ts'
 import { fmtTime } from '../lib/format.ts'
+import { STAGE_LABEL } from '../lib/stage.ts'
 import { voidEvent } from '../lib/actions.ts'
 import type { ScanEvent } from '../lib/types.ts'
 import { Btn, Group, Icon, Sheet } from './ui.tsx'
@@ -11,7 +12,8 @@ export function UndoSheet({ event, who, detail, onClose, onUndone }: { event: Sc
   const [reason, setReason] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const title = 'Checked in ' + event.qty + ' · ' + who
+  const [error, setError] = useState<string | null>(null)
+  const title = STAGE_LABEL[event.checkpoint] + ' · ' + who
 
   const confirm = async () => {
     if (!reason || busy) return
@@ -19,6 +21,8 @@ export function UndoSheet({ event, who, detail, onClose, onUndone }: { event: Sc
     try {
       await voidEvent(event, note.trim() ? reason + ': ' + note.trim() : reason)
       onUndone()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t undo')
     } finally {
       setBusy(false)
     }
@@ -45,6 +49,7 @@ export function UndoSheet({ event, who, detail, onClose, onUndone }: { event: Sc
           <input style={{ textAlign: 'left' }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note for staff" maxLength={140} aria-label="Note" />
         </label>
       </Group>
+      {error && <div className="err-msg"><Icon name="alert" size="s" />{error}</div>}
       <div className="px">
         <Btn kind="destructive" icon="undo" disabled={!reason || busy} onClick={confirm}>
           Undo check-in

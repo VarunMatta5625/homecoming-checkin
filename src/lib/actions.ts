@@ -5,7 +5,12 @@ import { newId, newPassCode, newQrToken } from './ids.ts'
 import { prefs } from './prefs.ts'
 import { kickSync, net, nextStamp } from './sync.ts'
 import type { Method, Parking, Party, PartyContact, ScanEvent, Session, Ynm } from './types.ts'
-import { liveEvents } from './state.ts'
+import { DEFAULT_CAMPUS, getCampus, setCampus } from './campus.ts'
+import { BUILTIN_COUNTERS } from './config.ts'
+import { countersStore } from './counters.ts'
+import { allowance, undoBlockedBy, STAGE_LABEL, whyNot } from './stage.ts'
+import { headsOf, liveEvents, partyState, registeredKinds, splitHeads, type Kinds } from './state.ts'
+import type { Checkpoint } from './types.ts'
 import { hasRole } from './types.ts'
 
 /** "Rahul Teja" -> "Rahul T." */
@@ -39,11 +44,31 @@ async function commit(events: ScanEvent[], party?: { party: Party; contact: Part
   return events
 }
 
-export const checkIn = (partyId: string, qty: number, method: Method) =>
-  commit([build({ partyId, checkpoint: 'entry', action: 'pass', qty, method })]).then((e) => e[0]!)
+const passOf = (partyId: string, checkpoint: Checkpoint, who: Kinds, method: Method) =>
+  build({ partyId, checkpoint, action: 'pass', qty: headsOf(who), alumnus: who.alumnus, spouse: who.spouse, kids: who.kids, method })
+
+/**
+ * Check some or all of a party in at one stage. A bare head count is split alumnus first, then spouse, then kids.
+ * The phone checks the stage caps against its own copy before it saves; the server checks again when the scan arrives.
+ */
+export async function checkIn(partyId: string, who: Kinds | number, method: Method, checkpoint: Checkpoint = 'entry') {
+  const party = await db.parties.get(partyId)
+  if (!party) throw new Error('Unknown guest')
+  const kinds = typeof who === 'number' ? splitHeads(who, registeredKinds(party)) : who
+  const state = partyState(party, await db.events.where('partyId').equals(partyId).toArray())
+  const problem = whyNot(allowance(state, checkpoint, getCampus().securityStep), kinds)
+  if (problem) throw new Error(problem)
+  return (await commit([passOf(partyId, checkpoint, kinds, method)]))[0]!
+}
 
 /** Undo = a compensating void event. The original row is never touched. */
 export async function voidEvent(original: ScanEvent, reason: string, method: Method = 'search') {
+  const party = await db.parties.get(original.partyId)
+  if (party) {
+    const state = partyState(party, await db.events.where('partyId').equals(original.partyId).toArray())
+    const later = undoBlockedBy(state, party, original)
+    if (later) throw new Error('Undo ' + STAGE_LABEL[later] + ' first')
+  }
   const already = await db.events.where('partyId').equals(original.partyId).filter((e) => e.action === 'void' && e.voidsEventId === original.id).count()
   if (already) return
   await commit([build({ partyId: original.partyId, checkpoint: original.checkpoint, action: 'void', qty: 0, voidsEventId: original.id, reason, method })])
@@ -54,9 +79,20 @@ export async function resetEntry(partyId: string, reason: string) {
   const s = prefs.get().session
   if (!hasRole(s, 'staff')) throw new Error('Only staff can correct records')
   if (!reason.trim()) throw new Error('A reason is required')
-  const live = liveEvents(await db.events.where('partyId').equals(partyId).toArray())
+  // Latest stage first: the server will not undo a stage while the next one still counts those people.
+  const rank: Record<Checkpoint, number> = { security: 0, entry: 1, dinner: 2 }
+  const live = liveEvents(await db.events.where('partyId').equals(partyId).toArray()).sort((a, b) => rank[b.checkpoint] - rank[a.checkpoint])
   if (!live.length) return
   await commit(live.map((o) => build({ partyId, checkpoint: o.checkpoint, action: 'void', qty: 0, voidsEventId: o.id, reason, method: 'staff' })))
+}
+
+/** Admin: add spouses or kids to the registered party, with a reason. Needs signal; this phone's copy follows at once. */
+export async function raiseParty(partyId: string, addSpouse: number, addKids: number, reason: string) {
+  if (!hasRole(prefs.get().session, 'admin')) throw new Error('Only an admin can add people to a party')
+  if (reason.trim().length < 3) throw new Error('A reason is required')
+  await backend.raiseParty(partyId, addSpouse, addKids, reason.trim())
+  const p = await db.parties.get(partyId)
+  if (p) await db.parties.update(partyId, { extraSpouse: p.extraSpouse + addSpouse, extraKids: p.extraKids + addKids, partySize: p.partySize + addSpouse + addKids })
 }
 
 /** Staff: these two guests are different people. Needs signal (the flag is cleared for everyone), then this phone's copy follows at once. */
@@ -107,13 +143,16 @@ export async function registerOnSpot(input: RegisterInput) {
     mobileLast4: mobile.slice(-4),
     spouse: input.spouse,
     children: input.children,
+    extraSpouse: 0,
+    extraKids: 0,
     partySize: 1 + (input.spouse === 'no' ? 0 : 1) + input.children,
     parking: input.parking,
     possibleDuplicateOf: input.duplicateOf,
     deletedAt: null,
   }
   const contact: PartyContact = { mobile: '+91' + mobile, email: input.email.trim() || null }
-  const entry = build({ partyId: party.id, checkpoint: 'entry', action: 'pass', qty: party.partySize, method: 'search' })
+  // Registered on the spot: they are at the first stage of this campus, with everyone on the form (Security at BLR, Event check-in elsewhere).
+  const entry = passOf(party.id, getCampus().securityStep ? 'security' : 'entry', registeredKinds(party), 'search')
   await commit([entry], { party, contact })
   return { party, entry }
 }
@@ -144,7 +183,19 @@ export async function pendingCount() {
 /** Invariant 7: only called after the person has seen the unsynced warning and confirmed, or when the outbox is empty. */
 export async function signOutAndWipe() {
   await backend.signOut().catch(() => {})
+  prefs.set({ campusCode: null })
   await startOver(null)
+}
+
+/** Dev: work at another campus. Like signing out and in again: nothing may be waiting to sync, and this phone downloads that campus's guest list. */
+export async function switchCampus(code: string) {
+  if ((await pendingCount()) > 0) throw new Error('Sync the scans on this phone first')
+  const session = await backend.switchCampus?.(code)
+  if (!session) throw new Error('You’re not on that campus’s list')
+  prefs.set({ campusCode: code })
+  setCampus(DEFAULT_CAMPUS)
+  countersStore.set({ list: BUILTIN_COUNTERS })
+  await startOver(session)
 }
 
 /**

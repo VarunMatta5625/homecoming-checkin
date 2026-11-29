@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ev, legacyDinner, MIN, party, resetIds, rowsOf, T0, voidOf } from '../test/fixtures.ts'
 import { BUILTIN_COUNTERS as COUNTERS } from './config.ts'
+import { NO_ONE, type Kinds } from './state.ts'
 import { arrivalSeries, bucket, cellKey, computeStats, decadeOf, filterOn, filterOptions, gateRows, isSmall, matches, NO_FILTER, pct, schoolCode, schoolKey } from './stats.ts'
 
 beforeEach(resetIds)
+
+const tri = (k: Kinds) => [k.alumnus, k.spouse, k.kids]
 
 describe('pct', () => {
   it('is 0 when nobody is expected', () => {
@@ -91,7 +94,7 @@ describe('computeStats: empty', () => {
     expect(s.campusSchools).toEqual([])
     expect(s.cell.size).toBe(0)
     expect(s.parking).toEqual({ four: { exp: 0, arr: 0 }, two: { exp: 0, arr: 0 } })
-    expect(s.split).toEqual({ exp: [0, 0, 0], arr: [0, 0, 0] })
+    expect(s.kinds).toEqual({ registered: NO_ONE, stages: { security: NO_ONE, entry: NO_ONE, dinner: NO_ONE } })
     expect(s.walkIns).toEqual({ parties: 0, people: 0 })
   })
 })
@@ -136,9 +139,9 @@ describe('computeStats: a small event', () => {
   it('counts walk-ins by people and parties', () => {
     expect(s.walkIns).toEqual({ parties: 1, people: 2 })
   })
-  it('splits expected exactly and arrived as an estimate, alumnus then spouse then children', () => {
-    expect(s.split.exp).toEqual([3, 1, 3])
-    expect(s.split.arr).toEqual([2, 1, 2])
+  it('counts registered and arrived by kind: alumni, spouses, kids', () => {
+    expect(tri(s.kinds.registered)).toEqual([3, 1, 3])
+    expect(tri(s.kinds.stages.entry)).toEqual([2, 1, 2])
   })
   it('sorts years ascending and schools by expected, largest first', () => {
     expect(s.years.map((y) => y.year)).toEqual([2010, 2015])
@@ -151,17 +154,18 @@ describe('computeStats: party edge cases', () => {
     const p = party({ spouse: 'yes', children: 2 })
     const s = computeStats(rowsOf([p], []))
     expect(s.expected).toBe(4)
-    expect(s.split.exp).toEqual([1, 1, 2])
+    expect(tri(s.kinds.registered)).toEqual([1, 1, 2])
   })
   it('treats "maybe" as a spouse slot', () => {
     const p = party({ spouse: 'maybe' })
     expect(p.partySize).toBe(2)
-    expect(computeStats(rowsOf([p], [])).split.exp).toEqual([1, 1, 0])
+    expect(tri(computeStats(rowsOf([p], [])).kinds.registered)).toEqual([1, 1, 0])
   })
   it('puts children first when there is no spouse', () => {
     const p = party({ children: 2 })
     const e = ev(p.id, 'entry', 2, T0)
-    expect(computeStats(rowsOf([p], [e])).split).toEqual({ exp: [1, 0, 2], arr: [1, 0, 1] })
+    const k = computeStats(rowsOf([p], [e])).kinds
+    expect([tri(k.registered), tri(k.stages.entry)]).toEqual([[1, 0, 2], [1, 0, 1]])
   })
   it('counts more arrivals than expected without breaking the split or notArrived', () => {
     const p = party({ children: 1 })
@@ -169,7 +173,7 @@ describe('computeStats: party edge cases', () => {
     const s = computeStats(rowsOf([p], [e]))
     expect(s.arrived).toBe(4)
     expect(s.notArrived).toBe(0)
-    expect(s.split.arr).toEqual([1, 0, 3])
+    expect(tri(s.kinds.stages.entry)).toEqual([1, 0, 3])
   })
   it('does not count a party that has not entered as arrived, even if parked', () => {
     const p = party({ parking: 'four_wheeler' })
@@ -188,12 +192,12 @@ describe('computeStats: party edge cases', () => {
 })
 
 describe('computeStats: scans and corrections', () => {
-  it('uses the earliest entry and ignores a second one', () => {
+  it('adds up a party that came in parts', () => {
     const p = party({ children: 3 })
-    const a = ev(p.id, 'entry', 2, T0)
-    const b = ev(p.id, 'entry', 4, T0 + 10 * MIN, { counter: 'GATE-2' })
+    const a = ev(p.id, 'entry', 2, T0, { alumnus: 1, spouse: 0, kids: 1 })
+    const b = ev(p.id, 'entry', 2, T0 + 10 * MIN, { counter: 'GATE-2', alumnus: 0, spouse: 0, kids: 2 })
     const s = computeStats(rowsOf([p], [a, b]))
-    expect(s.arrived).toBe(2)
+    expect(s.arrived).toBe(4)
   })
   it('drops a voided entry and then counts the party as not arrived', () => {
     const p = party()
@@ -258,13 +262,13 @@ describe('computeStats: invariants over random events', () => {
       expect(sum([...s.cell.values()].map((c) => c.arr))).toBe(s.arrived)
       expect(sum(s.decades.map((d) => d.n))).toBe(s.arrived)
       expect(sum(s.campusSchools.map((d) => d.n))).toBe(s.arrived)
-      expect(sum(s.split.exp)).toBe(s.expected)
-      expect(sum(s.split.arr)).toBe(s.arrived)
+      expect(sum(tri(s.kinds.registered))).toBe(s.expected)
+      expect(sum(tri(s.kinds.stages.entry))).toBe(s.arrived)
       expect(s.notArrived).toBe(Math.max(0, s.expected - s.arrived))
       expect(s.walkIns.people).toBeLessThanOrEqual(s.arrived)
       expect(s.parking.four.arr).toBeLessThanOrEqual(s.parking.four.exp)
       expect(s.parking.two.arr).toBeLessThanOrEqual(s.parking.two.exp)
-      for (const v of [...s.split.exp, ...s.split.arr]) expect(v).toBeGreaterThanOrEqual(0)
+      for (const v of [...tri(s.kinds.registered), ...tri(s.kinds.stages.entry), ...tri(s.kinds.stages.dinner)]) expect(v).toBeGreaterThanOrEqual(0)
       // A filter must be a plain subset: the filtered totals equal the totals over just those parties.
       const f = { years: [2010, 2015], schools: [] }
       const sub = computeStats(rowsOf(parties.filter((p) => matches(p, f)), events))
@@ -396,12 +400,12 @@ describe('gateRows', () => {
     const evs = [ev(a.id, 'entry', 3, T0, { counter: 'GATE-1' }), ev(b.id, 'entry', 1, T0 + MIN, { counter: 'GATE-1' })]
     expect(gateRows(gates, rowsOf([a, b], evs)).map((g) => [g.code, g.n])).toEqual([['GATE-1', 4], ['GATE-2', 0]])
   })
-  it('counts a party once, at the gate that counts, when it was scanned at two gates', () => {
+  it('counts each part of a party at the gate that scanned it, so the gates add up to arrived', () => {
     const a = party({ children: 2 })
-    const evs = [ev(a.id, 'entry', 3, T0, { counter: 'GATE-1' }), ev(a.id, 'entry', 3, T0 + 5 * MIN, { counter: 'GATE-2' })]
+    const evs = [ev(a.id, 'entry', 2, T0, { counter: 'GATE-1', alumnus: 1, spouse: 0, kids: 1 }), ev(a.id, 'entry', 1, T0 + 5 * MIN, { counter: 'GATE-2', alumnus: 0, spouse: 0, kids: 1 })]
     const rows = rowsOf([a], evs)
     const g = gateRows(gates, rows)
-    expect(g.map((x) => x.n)).toEqual([3, 0])
+    expect(g.map((x) => x.n)).toEqual([2, 1])
     expect(g.reduce((n, x) => n + x.n, 0)).toBe(computeStats(rows).arrived)
   })
   it('drops a gate scan that was undone', () => {

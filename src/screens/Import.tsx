@@ -3,7 +3,7 @@ import { backend } from '../backend/index.ts'
 import type { ImportResult } from '../backend/types.ts'
 import { Banner, Btn, Chip, Group, Icon, Seg, Sheet } from '../components/ui.tsx'
 import { DEMO } from '../lib/config.ts'
-import { FIELDS, MAX_FILE_BYTES, checkGuestFile, download, passListCsv, readFileText, templateCsv, type FileReport } from '../lib/guestImport.ts'
+import { fields, MAX_FILE_BYTES, checkGuestFile, download, passListCsv, readFileText, templateCsv, type FileReport } from '../lib/guestImport.ts'
 import { plural } from '../lib/format.ts'
 import { checkOnline } from '../lib/sync.ts'
 import { Page } from './Admin.tsx'
@@ -146,7 +146,7 @@ export function ImportScreen() {
         </div>
       </Group>
       <Group header="Column guide" style={{ marginTop: 28 }}>
-        {FIELDS.map((f) => (
+        {fields().map((f) => (
           <div key={f.header} className="cell" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
             <span><b>{f.header}</b> <span className="muted">· {f.required ? 'required' : 'optional'}</span></span>
             <span className="t-cap muted" style={{ whiteSpace: 'normal' }}>{f.allowed}</span>

@@ -22,8 +22,9 @@ export default defineConfig(({ mode }) => {
   // A production build without the Supabase keys would silently ship the fake demo roster. Fail the build instead.
   if (mode === 'production') {
     const env = loadEnv(mode, process.cwd(), 'VITE_')
-    if (env.VITE_DEMO !== 'true' && (!env.VITE_SUPABASE_URL?.trim() || !env.VITE_SUPABASE_ANON_KEY?.trim())) {
-      throw new Error('Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY for the production build (Vercel: Project Settings, Environment Variables).')
+    const hub = !!env.VITE_HUB_URL?.trim() && !!env.VITE_HUB_KEY?.trim() && !!env.VITE_CAMPUSES?.trim()
+    if (env.VITE_DEMO !== 'true' && !hub && (!env.VITE_SUPABASE_URL?.trim() || !env.VITE_SUPABASE_ANON_KEY?.trim())) {
+      throw new Error('Set VITE_HUB_URL, VITE_HUB_KEY and VITE_CAMPUSES (or, for one campus, VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY) for the production build (Vercel: Project Settings, Environment Variables).')
     }
   }
   return {

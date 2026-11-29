@@ -146,9 +146,15 @@ export const demoBackend: Backend = {
     const p = await db.parties.get(partyId)
     return p ? { mobile: '+91 98765' + p.mobileLast4.padStart(5, '0'), email: null } : null
   },
-  async setGateCount(count) {
+  async raiseParty() {
     await sleep(250)
-    return Array.from({ length: Math.max(count, BUILTIN_COUNTERS.length) }, (_, i): Counter => ({ code: 'GATE-' + (i + 1), label: 'Gate desk ' + (i + 1), kind: 'gate', active: i < count }))
+  },
+  async setCounterCount(kind, count) {
+    await sleep(250)
+    const pre = kind === 'security' ? 'SEC-' : kind === 'gate' ? 'GATE-' : 'DINNER-'
+    const label = kind === 'security' ? 'Security ' : kind === 'gate' ? 'Event check-in ' : 'Dinner '
+    const had = BUILTIN_COUNTERS.filter((c) => c.kind === kind).length
+    return Array.from({ length: Math.max(count, had) }, (_, i): Counter => ({ code: pre + (i + 1), label: label + (i + 1), kind, active: i < count }))
   },
   async listDevices() {
     await sleep(150)

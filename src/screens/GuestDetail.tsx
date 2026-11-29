@@ -3,11 +3,15 @@ import { backend } from '../backend/index.ts'
 import { useNavigate, useParams } from 'react-router-dom'
 import { CorrectionSheet } from '../components/CorrectionSheet.tsx'
 import { Empty, Btn, Chip, Group, Icon, NavBar, ParkingChip } from '../components/ui.tsx'
+import { AddToPartySheet } from '../components/AddToPartySheet.tsx'
+import { useCampus } from '../lib/campus.ts'
 import { counterLabel } from '../lib/counters.ts'
+import { describeKinds, STAGE_LABEL, stagesOf } from '../lib/stage.ts'
+import { eventKinds, headsOf } from '../lib/state.ts'
 import { fmtTime } from '../lib/format.ts'
 import { usePartyView } from '../lib/hooks.ts'
 import { prefs } from '../lib/prefs.ts'
-import { hasRole, type ScanEvent } from '../lib/types.ts'
+import { hasRole, type Party, type ScanEvent } from '../lib/types.ts'
 import type { IconName } from '../components/sprite.ts'
 
 /** Staff only. The full number and email are fetched on tap, kept in this component only (never stored on the phone), and the server logs each lookup. */
@@ -46,14 +50,14 @@ function ContactGroup({ partyId }: { partyId: string }) {
   )
 }
 
-function Timeline({ events, empty }: { events: ScanEvent[]; empty: string }) {
+function Timeline({ events, party, empty }: { events: ScanEvent[]; party: Party; empty: string }) {
   if (!events.length) return <div className="tl"><div className="t-sub muted" style={{ padding: '12px 16px' }}>{empty}</div></div>
   return (
     <div className="tl">
       {events.map((e) => {
         const isVoid = e.action === 'void'
         const icon: IconName = isVoid ? 'undo' : 'login'
-        const title = isVoid ? 'Undone' : 'Checked in · ' + e.qty
+        const title = (isVoid ? 'Undone · ' : '') + STAGE_LABEL[e.checkpoint] + (isVoid ? '' : ' · ' + (describeKinds(eventKinds(e, party)) || e.qty))
         return (
           <div key={e.id} className="tl-i">
             <span className="dotc" style={{ background: isVoid ? 'var(--warn-bg)' : 'var(--fill)', color: isVoid ? 'var(--warn-text)' : 'var(--text2)' }}><Icon name={icon} size="s" /></span>
@@ -74,6 +78,8 @@ export function GuestDetailScreen() {
   const view = usePartyView(id)
   const session = prefs.use().session
   const [correct, setCorrect] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const { securityStep } = useCampus()
   if (view === undefined) return null
   const back = () => (history.length > 1 ? navigate(-1) : navigate('/search', { replace: true }))
   if (view === null)
@@ -85,8 +91,8 @@ export function GuestDetailScreen() {
     )
   const { party, events, state } = view
   const sorted = events.slice().sort((a, b) => a.clientAt - b.clientAt)
-  const entry = sorted.filter((e) => e.checkpoint === 'entry')
   const staff = hasRole(session, 'staff')
+  const admin = hasRole(session, 'admin')
 
   return (
     <main className="screen" style={{ paddingTop: 0 }}>
@@ -104,22 +110,30 @@ export function GuestDetailScreen() {
         </div>
       </div>
 
-      <Group header="Entry">
-        <div className="cell">
-          <Icon name="login" size="m" style={{ color: 'var(--text2)' }} />
-          <div className="stack grow" style={{ minWidth: 0 }}>
-            <span>{state.entered && state.enteredAt ? 'Checked in ' + fmtTime(state.enteredAt) : 'Not checked in yet'}</span>
-            {state.entered && <span className="t-sub muted">{counterLabel(state.enteredCounter ?? '')} · {state.enteredBy}</span>}
-          </div>
-        </div>
+      <Group header="Through the event" footer={'Registered: ' + describeKinds(state.registered)}>
+        {stagesOf(securityStep).map((stage) => {
+          const t = state.stages[stage]
+          const here = headsOf({ alumnus: t.alumnus, spouse: t.spouse, kids: t.kids })
+          return (
+            <div className="cell" key={stage}>
+              <Icon name={here ? 'check-circle' : 'clock'} size="m" style={{ color: here ? 'var(--ok-text)' : 'var(--text2)' }} />
+              <div className="stack grow" style={{ minWidth: 0 }}>
+                <span>{STAGE_LABEL[stage]}</span>
+                <span className="t-sub muted">{here ? describeKinds(t) + (t.firstAt ? ' · ' + fmtTime(t.firstAt) : '') + ' · ' + counterLabel(t.firstCounter ?? '') + (t.firstBy ? ' · ' + t.firstBy : '') : 'Not yet'}</span>
+              </div>
+            </div>
+          )
+        })}
       </Group>
-      {entry.length > 1 && <div style={{ marginTop: 12 }}><Timeline events={entry} empty="" /></div>}
+      {sorted.length > 1 && <div style={{ marginTop: 12 }}><Timeline events={sorted} party={party} empty="" /></div>}
 
       {staff && <ContactGroup key={party.id} partyId={party.id} />}
 
       {staff ? (
         <div className="px" style={{ paddingTop: 16 }}>
           <Btn kind="secondary" icon="wrench" onClick={() => setCorrect(true)}>Correct record</Btn>
+          {admin && <div style={{ height: 8 }} />}
+          {admin && <Btn kind="secondary" icon="user-plus" onClick={() => setAdding(true)}>Add to party</Btn>}
         </div>
       ) : (
         <div className="note" style={{ marginTop: 16 }}>
@@ -127,6 +141,7 @@ export function GuestDetailScreen() {
           <span>Something wrong? Ask a staff member to correct it.</span>
         </div>
       )}
+      {adding && <AddToPartySheet party={party} onClose={() => setAdding(false)} onDone={() => setAdding(false)} />}
       {correct && <CorrectionSheet partyId={party.id} onClose={() => setCorrect(false)} />}
     </main>
   )

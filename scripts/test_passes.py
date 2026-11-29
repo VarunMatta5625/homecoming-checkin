@@ -2,7 +2,7 @@
 
 Needs: pip install reportlab
 
-  python3 scripts/test_passes.py valid guests.csv out-valid.pdf
+  python3 scripts/test_passes.py valid guests.csv out-valid.pdf [campus name]
   python3 scripts/test_passes.py invalid out-wrong-entries.pdf
 
 guests.csv comes from the Supabase SQL editor (download the result as CSV):
@@ -59,9 +59,9 @@ def party_desc(spouse, kids):
     if kids: bits.append('%d child%s' % (kids, '' if kids == 1 else 'ren'))
     return ' + '.join(bits)
 
-def valid(rows, out):
+def valid(rows, out, campus=''):
     c = canvas.Canvas(out, pagesize=A4)
-    c.setTitle('Homecoming 2026 - test passes (valid)')
+    c.setTitle('Homecoming 2026 - test passes (valid)' + (' - ' + campus if campus else ''))
     for n, r in enumerate(rows):
         if n and n % 4 == 0: c.showPage()
         x, y = slot(n % 4)
@@ -84,7 +84,10 @@ def valid(rows, out):
         ]
         lines_block(c, x, y + CH - 22 - size - 62, rows_)
         c.setFillColorRGB(.5,.5,.5); c.setFont('Helvetica', 7.5)
-        c.drawCentredString(x + CW/2, y + 14, 'TEST DATA - expect: Valid entry')
+        c.drawCentredString(x + CW/2, y + 14, 'TEST DATA%s - expect: Valid entry' % ((' - ' + campus.upper()) if campus else ''))
+        if campus:
+            c.setFillColorRGB(.2,.2,.2); c.setFont('Helvetica-Bold', 9)
+            c.drawString(x + 14, y + CH - 18, campus.upper())
     c.save()
 
 def invalid(out):
@@ -115,6 +118,6 @@ def invalid(out):
     c.save()
 
 if sys.argv[1] == 'valid':
-    valid(list(csv.DictReader(open(sys.argv[2])))[:50], sys.argv[3])
+    valid(list(csv.DictReader(open(sys.argv[2])))[:50], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else '')
 else:
     invalid(sys.argv[2])

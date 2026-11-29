@@ -6,6 +6,8 @@ import { UndoSheet } from '../components/UndoSheet.tsx'
 import { Alert, Banner, Btn, Chip, Empty, Icon } from '../components/ui.tsx'
 import { UNDO_WINDOW_S } from '../lib/config.ts'
 import { counterLabel } from '../lib/counters.ts'
+import { describeKinds, STAGE_LABEL } from '../lib/stage.ts'
+import { eventKinds } from '../lib/state.ts'
 import { db } from '../lib/db.ts'
 import { fmtTime, mmss } from '../lib/format.ts'
 import { useNow, usePendingIds, useRoster, useSyncStatus } from '../lib/hooks.ts'
@@ -30,7 +32,7 @@ export function ActivityScreen() {
     const voidsBy = new Map<string, ScanEvent>()
     for (const e of evs) if (e.action === 'void' && e.voidsEventId) voidsBy.set(e.voidsEventId, e)
     return {
-      mine: evs.filter((e) => e.deviceId === p.deviceId && e.action === 'pass' && e.checkpoint === 'entry').sort((a, b) => b.clientAt - a.clientAt),
+      mine: evs.filter((e) => e.deviceId === p.deviceId && e.action === 'pass').sort((a, b) => b.clientAt - a.clientAt),
       voids: voidsBy,
       voided: new Set(voidsBy.keys()),
     }
@@ -49,7 +51,7 @@ export function ActivityScreen() {
     const v = voids.get(e.id)
     const st = undoStatus(e, p.session, voided, now, p.deviceId)
     const left = undoSecondsLeft(e, now)
-    const meta = fmtTime(e.clientAt) + ' · ' + (v ? 'undone: ' + (v.reason ?? '').toLowerCase() : 'party of ' + e.qty)
+    const meta = STAGE_LABEL[e.checkpoint] + ' · ' + fmtTime(e.clientAt) + ' · ' + (v ? 'undone: ' + (v.reason ?? '').toLowerCase() : (party ? describeKinds(eventKinds(e, party)) : '') || 'party of ' + e.qty)
     return (
       <div key={e.id} className={'rrow' + (v ? ' struck' : '')}>
         <div className="lead lead36" style={{ background: 'var(--tint-bg)', color: 'var(--tint)' }}>
@@ -59,7 +61,7 @@ export function ActivityScreen() {
           <span className="nm" style={{ whiteSpace: 'normal' }}>{'Checked in · ' + name}</span>
           <span className="meta" style={{ whiteSpace: 'normal' }}>
             {meta}
-            {errFor(e.id) ? ' · ' + errFor(e.id) : ''}
+            {errFor(e.id) ? ' · Refused: ' + errFor(e.id) : ''}
           </span>
         </div>
         {errFor(e.id) && <Chip kind="warn" icon="alert">Not sent</Chip>}

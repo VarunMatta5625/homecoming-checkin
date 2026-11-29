@@ -4,7 +4,8 @@ import { Qr } from '../components/Qr.tsx'
 import { Screen } from '../components/layout.tsx'
 import { ActionSheet, Btn, Chip, Group, Icon, ParkingChip, Seg, Sheet, Stepper, Banner } from '../components/ui.tsx'
 import { Wheel } from '../components/Wheel.tsx'
-import { EVENT_NAME, MAX_BATCH_YEAR, MAX_CHILDREN, MIN_BATCH_YEAR, SCHOOLS } from '../lib/config.ts'
+import { getCampus, useCampus } from '../lib/campus.ts'
+import { MAX_CHILDREN } from '../lib/config.ts'
 import { findPossibleDuplicate, registerOnSpot } from '../lib/actions.ts'
 import { firstName, fmtTime, mobileDigits, partyDesc } from '../lib/format.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
@@ -24,21 +25,23 @@ interface Form {
   parking: Parking
 }
 const EMPTY: Form = { name: '', mobile: '', email: '', batchYear: null, school: null, course: '', spouse: 'no', children: 0, parking: 'none' }
-const YEARS = Array.from({ length: MAX_BATCH_YEAR - MIN_BATCH_YEAR + 1 }, (_, i) => MIN_BATCH_YEAR + i)
+const yearsOf = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i)
 
 type Errors = Partial<Record<'name' | 'mobile' | 'batchYear' | 'school' | 'course', string>>
 
-function validate(f: Form): Errors {
+function validate(f: Form, min: number, max: number): Errors {
   const e: Errors = {}
   if (f.name.trim().length < 2) e.name = 'Enter the alumnus’s full name'
   if (mobileDigits(f.mobile).length !== 10) e.mobile = 'Mobile needs 10 digits'
-  if (f.batchYear === null) e.batchYear = 'Choose a batch year (' + MIN_BATCH_YEAR + '–' + MAX_BATCH_YEAR + ')'
+  if (f.batchYear === null) e.batchYear = 'Choose a batch year (' + min + '–' + max + ')'
   if (!f.school) e.school = 'Choose a school'
   if (!f.course.trim()) e.course = 'Enter the course'
   return e
 }
 
 export function RegisterScreen() {
+  const campus = useCampus()
+  const years = yearsOf(campus.minBatchYear, campus.maxBatchYear)
   const [form, setForm] = useState<Form>(EMPTY)
   const [errors, setErrors] = useState<Errors>({})
   const [tried, setTried] = useState(false)
@@ -53,7 +56,7 @@ export function RegisterScreen() {
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
     const next = { ...form, [k]: v }
     setForm(next)
-    if (tried) setErrors(validate(next))
+    if (tried) setErrors(validate(next, campus.minBatchYear, campus.maxBatchYear))
   }
   const dirty = JSON.stringify(form) !== JSON.stringify(EMPTY)
   const size = 1 + (form.spouse === 'no' ? 0 : 1) + form.children
@@ -83,7 +86,7 @@ export function RegisterScreen() {
   }
 
   const submit = async () => {
-    const e = validate(form)
+    const e = validate(form, campus.minBatchYear, campus.maxBatchYear)
     setTried(true)
     setErrors(e)
     if (Object.keys(e).length) return
@@ -168,11 +171,11 @@ export function RegisterScreen() {
         </div>
       </form>
 
-      {picker === 'batch' && <YearSheet current={form.batchYear} onClose={() => setPicker(null)} onPick={(y) => { set('batchYear', y); setPicker(null) }} />}
+      {picker === 'batch' && <YearSheet years={years} current={form.batchYear} onClose={() => setPicker(null)} onPick={(y) => { set('batchYear', y); setPicker(null) }} />}
       {picker === 'school' && (
         <Sheet title="School" onClose={() => setPicker(null)}>
           <div className="group" role="radiogroup" aria-label="School">
-            {SCHOOLS.map((s) => (
+            {campus.schools.map((s) => (
               <button key={s} type="button" className="cell" role="radio" aria-checked={form.school === s} onClick={() => { set('school', s); setPicker(null) }}>
                 <span className="grow">{s}</span>
                 <span className={'radio' + (form.school === s ? ' on' : '')}>{form.school === s && <Icon name="check" size="s" />}</span>
@@ -210,12 +213,12 @@ export function RegisterScreen() {
   )
 }
 
-function YearSheet({ current, onPick, onClose }: { current: number | null; onPick: (y: number) => void; onClose: () => void }) {
-  const [i, setI] = useState(current ? YEARS.indexOf(current) : YEARS.indexOf(2014))
+function YearSheet({ years, current, onPick, onClose }: { years: number[]; current: number | null; onPick: (y: number) => void; onClose: () => void }) {
+  const [i, setI] = useState(Math.max(0, current ? years.indexOf(current) : years.indexOf(2014)))
   return (
     <Sheet title="Batch year" onClose={onClose}>
-      <Wheel items={YEARS.map(String)} index={i} onChange={setI} label="Batch year" />
-      <div className="px"><Btn onClick={() => onPick(YEARS[i]!)}>Use {YEARS[i]}</Btn></div>
+      <Wheel items={years.map(String)} index={i} onChange={setI} label="Batch year" />
+      <div className="px"><Btn onClick={() => onPick(years[i]!)}>Use {years[i]}</Btn></div>
     </Sheet>
   )
 }
@@ -229,6 +232,7 @@ function PassView({ party, at, offline, onAgain }: { party: Party; at: number; o
   }, [copied])
 
   const share = async () => {
+    const EVENT_NAME = getCampus().eventName
     const text = EVENT_NAME + ' pass for ' + party.leadName + '. Pass code ' + party.passCode
     try {
       if (navigator.share) await navigator.share({ title: EVENT_NAME + ' pass', text })

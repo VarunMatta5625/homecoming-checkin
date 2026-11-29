@@ -24,6 +24,8 @@
   --bad: #E5483D;
   --bad-text: #B82312;
   --bad-bg: #F9DCD3;
+  --deep-text: #7A1424;
+  --deep-bg: #F2D3D6;
   --bar: rgba(254,246,227,.92);
   --scrim: rgba(14,31,26,.4);
   --toast: #0F2A25;
@@ -76,6 +78,8 @@
   --bad: #F3716D;
   --bad-text: #F3716D;
   --bad-bg: #3D1A19;
+  --deep-text: #E8939C;
+  --deep-bg: #3A1820;
   --bar: rgba(3,32,28,.9);
   --scrim: rgba(0,10,8,.6);
   --toast: #14403A;
@@ -129,6 +133,10 @@
     --bad: #F3716D;
     --bad-text: #F3716D;
     --bad-bg: #3D1A19;
+    --deep-text: #E8939C;
+    --deep-bg: #3A1820;
+  --deep-text: #E8939C;
+  --deep-bg: #3A1820;
     --bar: rgba(3,32,28,.9);
     --scrim: rgba(0,10,8,.6);
     --toast: #14403A;

@@ -111,5 +111,5 @@ button.rrow:active,button.cell:active{background:var(--fill2)}
 .search:focus-within{box-shadow:0 0 0 2px var(--tint)}
 .search input:focus-visible,.cell input:focus-visible,.codebox input:focus-visible{outline:none}
 .search input::-webkit-search-cancel-button{-webkit-appearance:none}
-.cell:focus-within{background:var(--fill2)}
+.cell:has(input):focus-within{background:var(--fill2)}
 .cell .val{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

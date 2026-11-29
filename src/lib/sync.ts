@@ -1,6 +1,8 @@
 import { backend } from '../backend/index.ts'
 import { APP_VERSION } from './config.ts'
 import { db, finishWipe } from './db.ts'
+import { DEFAULT_CAMPUS, getCampus, setCampus } from './campus.ts'
+import { CAMPUSES } from './config.ts'
 import { setCounters } from './counters.ts'
 import { prefs } from './prefs.ts'
 import { createStore } from './store.ts'
@@ -109,11 +111,36 @@ async function refreshCounters() {
   }
 }
 
+let campusAt = 0
+/** The campus settings change once or twice before the event; every ten minutes is plenty. The saved copy covers until then. */
+async function refreshCampus() {
+  const p = prefs.get()
+  if (!backend.getSettings || !p.session || p.wipePending || Date.now() - campusAt < COUNTERS_EVERY_MS) return
+  campusAt = Date.now()
+  try {
+    setCampus(await backend.getSettings())
+  } catch {
+    campusAt = 0
+  }
+}
+
 async function syncCycle() {
+  // Settings and counters are small and decide what the screens show, so they go before the roster download.
+  void refreshCampus()
+  void refreshCounters()
   await flush()
   await pull()
   void heartbeat()
-  void refreshCounters()
+}
+
+/** Signing in at (or switching to) a campus: show its name and a fresh online check at once, and fetch its settings now, not at the next ten-minute mark. */
+function onCampusChosen(code: string | null) {
+  const c = CAMPUSES.find((x) => x.code === code)
+  if (!c) return
+  if (getCampus().code !== c.code) setCampus({ ...DEFAULT_CAMPUS, code: c.code as typeof DEFAULT_CAMPUS.code, name: c.name })
+  campusAt = 0
+  countersAt = 0
+  void checkOnline()
 }
 
 /** Retry items the server rejected earlier. */
@@ -129,6 +156,11 @@ export function startSync() {
   started = true
   void finishWipe()
   const check = () => void checkOnline()
+  let lastCampus = prefs.get().campusCode
+  prefs.subscribe(() => {
+    const code = prefs.get().campusCode
+    if (code !== lastCampus) { lastCampus = code; onCampusChosen(code) }
+  })
   addEventListener('online', check)
   addEventListener('offline', check)
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check())

@@ -68,12 +68,16 @@ function EditUser({ init, all, onClose, onSaved }: { init: { user: AdminUser; is
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const isMe = init.user.email.toLowerCase() === prefs.get().session?.email.toLowerCase()
+  const iAmDev = prefs.get().session?.role === 'dev'
+  /** Only a dev can add or change a dev (the server enforces it too). */
+  const locked = init.user.role === 'dev' && !iAmDev
+  const roles: { value: Role; label: string }[] = [{ value: 'volunteer', label: 'Volunteer' }, { value: 'staff', label: 'Staff' }, { value: 'admin', label: 'Admin' }, ...(iAmDev ? [{ value: 'dev' as Role, label: 'Dev' }] : [])]
 
   const save = async (next: AdminUser = u) => {
     const email = next.email.trim().toLowerCase()
     if (init.isNew && all.some((x) => x.email.toLowerCase() === email)) return setError('That email is already on the list.')
-    const others = all.filter((x) => x.email.toLowerCase() !== email && x.active && x.role === 'admin')
-    if (!others.length && !(next.active && next.role === 'admin')) return setError('There must be at least one active admin.')
+    const others = all.filter((x) => x.email.toLowerCase() !== email && x.active && (x.role === 'admin' || x.role === 'dev'))
+    if (!others.length && !(next.active && (next.role === 'admin' || next.role === 'dev'))) return setError('There must be at least one active admin.')
     try {
       await backend.saveUser({ ...next, email })
       onSaved()
@@ -100,14 +104,15 @@ function EditUser({ init, all, onClose, onSaved }: { init: { user: AdminUser; is
         <label className="cell"><span style={{ width: 80, flex: 'none' }}>Name</span><input value={u.name} onChange={(e) => setU({ ...u, name: e.target.value })} placeholder="Optional" /></label>
         <div className="cell" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
           <span>Role</span>
-          <Seg<Role> label="Role" value={u.role} onChange={(role) => setU({ ...u, role })} options={[{ value: 'volunteer', label: 'Volunteer' }, { value: 'staff', label: 'Staff' }, { value: 'admin', label: 'Admin' }]} />
+          <Seg<Role> label="Role" value={u.role} onChange={(role) => setU({ ...u, role })} options={roles} />
         </div>
         <div className="cell"><span className="grow">Active</span><Switch on={u.active} onChange={(active) => setU({ ...u, active })} label="Active" /></div>
       </Group>
+      {locked && <div className="gh-f">Only a dev can change a dev.</div>}
       {error && <div className="err-msg"><Icon name="alert" size="s" />{error}</div>}
       <div className="px stack g2">
-        <Btn disabled={!emailOk} onClick={() => void save()}>Save</Btn>
-        {!init.isNew && u.active && !isMe && <Btn kind="destructive" onClick={() => setConfirmRemove(true)}>Remove from the list</Btn>}
+        <Btn disabled={!emailOk || locked} onClick={() => void save()}>Save</Btn>
+        {!init.isNew && u.active && !isMe && !locked && <Btn kind="destructive" onClick={() => setConfirmRemove(true)}>Remove from the list</Btn>}
         {!init.isNew && !init.user.active && !isMe && init.user.canDelete && <Btn kind="destructive" onClick={() => setConfirmDelete(true)}>Delete permanently</Btn>}
       </div>
       {!init.isNew && !init.user.active && !isMe && init.user.canDelete === false && (
