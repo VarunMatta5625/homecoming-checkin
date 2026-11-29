@@ -196,7 +196,7 @@ begin
   perform _ok((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
-      and p.proname not in ('_as', '_as_token', '_back', '_try', '_ok', '_ev', '_evc')) = 25, 'signed-in users can execute exactly the 25 functions the app needs');
+      and p.proname not in ('_as', '_as_token', '_back', '_try', '_ok', '_ev', '_evc')) = 24, 'signed-in users can execute exactly the 24 functions the app needs');
 
   -- Sign-up hook: only listed emails may create an account, and only Supabase Auth may run the hook
   execute 'set local role supabase_auth_admin';
@@ -516,7 +516,7 @@ begin
   perform push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'party', 'payload', jsonb_build_object('party', jsonb_build_object('id', pa, 'passCode', 'GH26-RVW01', 'qrToken', 'tok-rvw01', 'leadName', 'Review One', 'batchYear', 2012, 'school', 'School of Science', 'spouse', 'no', 'children', 0, 'parking', 'none'), 'contact', jsonb_build_object('mobile', '90000 08888', 'email', null))), jsonb_build_object('id', gen_random_uuid(), 'type', 'party', 'payload', jsonb_build_object('party', jsonb_build_object('id', pb, 'passCode', 'GH26-RVW02', 'qrToken', 'tok-rvw02', 'leadName', 'Review Two', 'batchYear', 2012, 'school', 'School of Science', 'spouse', 'no', 'children', 0, 'parking', 'none'), 'contact', jsonb_build_object('mobile', '90000 08888', 'email', null)))));
   perform device_heartbeat(d1, 'GATE-1', 3, '9.9.9', now());
   perform _ok(_try('select resolve_review(''' || pb || ''', ''Different person'')') like '%not authorised%', 'a volunteer cannot resolve a review');
-  perform _ok(_try('select admin_set_gate_count(3)') like '%not authorised%', 'a volunteer cannot set the gate count');
+  perform _ok(_try('select admin_set_counter_count(''gate'', 3)') like '%not authorised%', 'a volunteer cannot set the gate count');
   perform _ok(_try('select admin_list_devices()') like '%not authorised%', 'a volunteer cannot list devices');
   perform _back();
   perform _ok((select possible_duplicate_of from parties where id = pb) = pa, 'the second party with the same mobile is flagged');
@@ -524,7 +524,7 @@ begin
   perform _as('staff@homecoming.test');
   perform _ok(_try('select resolve_review(''' || pb || ''', '' x '')') like '%reason is required%', 'resolving a review needs a reason');
   perform _ok(_try('select resolve_review(''' || pa || ''', ''Different person'')') like '%not flagged%', 'a guest that is not flagged cannot be resolved');
-  perform _ok(_try('select admin_set_gate_count(3)') like '%not authorised%', 'staff cannot set the gate count');
+  perform _ok(_try('select admin_set_counter_count(''gate'', 3)') like '%not authorised%', 'staff cannot set the gate count');
   perform _ok(_try('select admin_list_devices()') like '%not authorised%', 'staff cannot list devices');
   perform _ok((select possible_duplicate_of from parties where id = pb) is not null, 'a refused resolve leaves the flag');
   seq0 := (select change_seq from parties where id = pb);
@@ -541,14 +541,14 @@ begin
 
   -- Gate desks
   perform _as('admin@homecoming.test');
-  perform _ok(_try('select admin_set_gate_count(0)') like '%1 to 20%' and _try('select admin_set_gate_count(21)') like '%1 to 20%', 'the gate count must be 1 to 20');
-  r := admin_set_gate_count(4);
+  perform _ok(_try('select admin_set_counter_count(''gate'', 0)') like '%1 to 20%' and _try('select admin_set_counter_count(''gate'', 21)') like '%1 to 20%', 'the gate count must be 1 to 20');
+  r := admin_set_counter_count('gate', 4);
   perform _ok((select count(*) from counters where kind = 'gate' and active) = 4 and (select count(*) from counters where kind = 'gate') = 4, 'a higher gate count adds the missing desks');
   perform _ok(jsonb_array_length(r) = 4 and r->0->>'label' = 'Event check-in 1', 'the new list is returned');
-  r := admin_set_gate_count(1);
+  r := admin_set_counter_count('gate', 1);
   perform _ok((select count(*) from counters where kind = 'gate' and active) = 1 and (select count(*) from counters where kind = 'gate') = 4, 'a lower gate count switches desks off and keeps their rows');
   perform _ok((select count(*) from counters where kind = 'dinner') = 10, 'dinner counters are not touched');
-  perform admin_set_gate_count(2);
+  perform admin_set_counter_count('gate', 2);
   perform _ok((select count(*) from counters where kind = 'gate' and active) = 2 and (select active from counters where code = 'GATE-2'), 'switching a desk back on works');
   perform _ok(exists (select 1 from audit_log where table_name = 'counters' and action = 'set' and (after->>'gates')::int = 2 and (before->>'gates')::int = 1), 'a gate count change is in the audit log');
 
@@ -884,4 +884,25 @@ begin
   perform _back();
   perform _ok((r->>'added')::int = 1, 'a dev can add a dev');
   raise notice 'MIGRATION 16 CHECKS PASSED';
+end $t$;
+
+
+-- Migration 17: party_state grants, push_batch cap, admin_set_gate_count gone.
+do $t$
+declare big jsonb; e text; r jsonb;
+begin
+  perform _ok(not exists (select 1 from information_schema.role_table_grants where table_schema = 'public' and grantee = 'anon'), 'anon holds no privilege on any table or view');
+  perform _ok(not exists (select 1 from information_schema.role_table_grants where table_schema = 'public' and table_name = 'party_state' and grantee = 'authenticated' and privilege_type <> 'SELECT'), 'signed-in users can only read party_state');
+  perform _ok(has_table_privilege('authenticated', 'party_state', 'select'), 'signed-in users can read party_state');
+  perform _ok(to_regprocedure('admin_set_gate_count(int)') is null, 'the old gate count function is gone');
+  select jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'type', 'nothing')) into big from generate_series(1, 201);
+  perform _as('volunteer1@homecoming.test');
+  e := _try('select push_batch(' || quote_literal(big::text) || '::jsonb)');
+  perform _ok(e like '%200 at most%', 'a batch of 201 is refused');
+  perform _ok(_try('select push_batch(''{"a":1}''::jsonb)') like '%must be a list%', 'a batch that is not a list is refused');
+  select jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'type', 'nothing')) into big from generate_series(1, 200);
+  r := push_batch(big);
+  perform _back();
+  perform _ok(jsonb_array_length(r) = 200, 'a batch of 200 is processed');
+  raise notice 'MIGRATION 17 CHECKS PASSED';
 end $t$;
