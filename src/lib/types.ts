@@ -54,6 +54,8 @@ export interface ScanEvent {
   deviceId: string
   clientAt: number
   receivedAt?: number
+  /** Why the server refused this scan (for example another phone got there first). A refused scan stays in the list but does not count. */
+  refused?: string | null
 }
 
 export interface OutboxItem {

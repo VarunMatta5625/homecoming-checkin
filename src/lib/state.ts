@@ -93,11 +93,11 @@ export function partyState(party: Party, events: ScanEvent[]): PartyState {
   }
 }
 
-/** Scans that count: passes that have not been voided (one stage, or every stage). */
+/** Scans that count: passes that have not been voided (one stage, or every stage). What the server refused counts for nothing, a refused undo included. */
 export function liveEvents(events: ScanEvent[], checkpoint?: Checkpoint): ScanEvent[] {
   const voided = new Set<string>()
-  for (const e of events) if (e.action === 'void' && e.voidsEventId) voided.add(e.voidsEventId)
-  return events.filter((e) => e.action === 'pass' && (!checkpoint || e.checkpoint === checkpoint) && !voided.has(e.id))
+  for (const e of events) if (e.action === 'void' && e.voidsEventId && !e.refused) voided.add(e.voidsEventId)
+  return events.filter((e) => e.action === 'pass' && !e.refused && (!checkpoint || e.checkpoint === checkpoint) && !voided.has(e.id))
 }
 
 export function groupByParty(events: ScanEvent[]): Map<string, ScanEvent[]> {

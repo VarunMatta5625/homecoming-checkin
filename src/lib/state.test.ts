@@ -76,3 +76,15 @@ describe('who came', () => {
     expect(eventKinds(ev(p.id, 'entry', 1, T0, { alumnus: 0, spouse: 0, kids: 1 }), p)).toEqual({ alumnus: 0, spouse: 0, kids: 1 })
   })
 })
+
+describe('scans the server refused', () => {
+  it('a refused scan does not count, and a refused undo does not undo', () => {
+    const p = party({ spouse: 'no', children: 0 })
+    const mine = ev(p.id, 'entry', 1, T0, { alumnus: 1, spouse: 0, kids: 0 })
+    const other = ev(p.id, 'entry', 1, T0 + 1000, { alumnus: 1, spouse: 0, kids: 0, refused: 'The alumnus is already counted' })
+    expect(partyState(p, [mine, other]).stages.entry.heads).toBe(1)
+    const undo = voidOf(mine, T0 + 2000)
+    expect(liveEvents([mine, { ...undo, refused: 'Undo window has passed' }]).map((e) => e.id)).toEqual([mine.id])
+    expect(liveEvents([mine, undo])).toEqual([])
+  })
+})

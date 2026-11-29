@@ -30,7 +30,7 @@ export function ActivityScreen() {
   const { mine, voids, voided } = useMemo(() => {
     const evs = roster?.events ?? []
     const voidsBy = new Map<string, ScanEvent>()
-    for (const e of evs) if (e.action === 'void' && e.voidsEventId) voidsBy.set(e.voidsEventId, e)
+    for (const e of evs) if (e.action === 'void' && e.voidsEventId && !e.refused) voidsBy.set(e.voidsEventId, e)
     return {
       mine: evs.filter((e) => e.deviceId === p.deviceId && e.action === 'pass').sort((a, b) => b.clientAt - a.clientAt),
       voids: voidsBy,
@@ -87,7 +87,7 @@ export function ActivityScreen() {
       {status.failed > 0 && (
         <div style={{ marginBottom: 12 }}>
           <Banner kind="warn" icon="alert" title={status.failed + ' changes couldn’t sync'} action={<Btn sm auto onClick={() => void retryFailed()}>Try again</Btn>}>
-            They’re safe on this phone. We’ll keep trying.
+            The server refused them, so they don’t count on this phone. Try again to send them once more.
           </Banner>
         </div>
       )}
