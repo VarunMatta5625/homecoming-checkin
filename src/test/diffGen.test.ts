@@ -55,3 +55,29 @@ describe.skipIf(!process.env.DIFF_OUT)('differential generator', () => {
     writeFileSync(process.env.DIFF_OUT!, out.join('\n') + '\n')
   })
 })
+
+// Step 1 for guest import: whatever the phone's checker accepts from random files must be accepted by admin_import_guests.
+import { checkGuestFile } from '../lib/guestImport.ts'
+describe.skipIf(!process.env.GUESTS_OUT)('guest import generator', () => {
+  it('writes accepted rows as SQL', () => {
+    const rand = rng(Number(process.env.DIFF_SEED ?? 5))
+    const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)]!
+    const HEAD = 'Name,Batch year,Mobile,School,Department,Course,Email,Spouse,Children,Parking,Accommodation'
+    const names = ['Ravi Kumar', "O'Brien Pat", 'Zoë Müller', '李小龍 Li', 'A B', 'Dr. Ann-Marie "Annie" Lee', 'x'.repeat(150), '=cmd|x', 'Ravi, Kumar', '  Padded   Name  ', 'ĀĒĪ Ōū']
+    const mobiles = ['9876543210', '+91 98765 43210', '09876543210', '919876543210', '(98765) 43210', '98765-43210', '9876543210.0', '0091 9876543210']
+    const out: string[] = []
+    let accepted = 0
+    for (let f = 0; f < 60; f++) {
+      const rows = [HEAD]
+      for (let r = 0; r < 40; r++) rows.push([pick(names), String(1990 + Math.floor(rand() * 30)), pick(mobiles), pick(['', 'School of Technology']), pick(['', 'Mech, Eng', "Q'n"]), pick(['', 'B.Tech']), pick(['', 'a@b.co', 'x@y.in', 'bad']), pick(['', 'Yes', 'no', 'Maybe', 'x']), pick(['', '0', '3', '10', '11']), pick(['', 'none', '2-wheeler', 'car', 'zz']), pick(['', 'yes', 'no', 'q'])].map((c) => '"' + c.replace(/"/g, '""') + '"').join(','))
+      const rep = checkGuestFile(rows.join('\r\n'))
+      const good = rep.rows.filter((r) => r.guest).map((r) => r.guest!)
+      if (!good.length) continue
+      accepted += good.length
+      const json = JSON.stringify(good).replace(/'/g, "''")
+      out.push(`select _dgi(${f}, '${json}'::jsonb);`)
+    }
+    out.unshift(`-- ${accepted} accepted rows`)
+    writeFileSync(process.env.GUESTS_OUT!, out.join('\n') + '\n')
+  })
+})

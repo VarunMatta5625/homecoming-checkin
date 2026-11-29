@@ -144,7 +144,7 @@ function mobileProblem(raw: string): { digits: string } | { error: string } {
   let s = raw.trim()
   if (/^\d(\.\d+)?e\+?\d+$/i.test(s)) return { error: 'Excel has turned the mobile into ' + s + ' and lost digits. Set the Mobile column to Text, then type the numbers again.' }
   if (/^\d+\.0+$/.test(s)) s = s.replace(/\.0+$/, '')
-  if (!/^[+\d][\d\s()-]*$/.test(s)) return { error: 'The mobile “' + raw + '” has characters other than digits. Use 10 digits.' }
+  if (!/^[+\d(][+\d\s()-]*$/.test(s) || /\d[+]/.test(s)) return { error: 'The mobile “' + raw + '” has characters other than digits. Use 10 digits.' }
   const d = s.replace(/\D/g, '')
   const ok = d.length === 10 || (d.length === 11 && d.startsWith('0')) || (d.length === 12 && d.startsWith('91')) || (d.length === 14 && d.startsWith('0091'))
   if (!ok) return { error: 'The mobile “' + raw + '” needs 10 digits (with or without +91).' }
