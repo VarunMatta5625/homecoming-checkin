@@ -130,6 +130,8 @@ export interface Backend {
   ping(): Promise<boolean>
   listUsers(): Promise<AdminUser[]>
   saveUser(user: AdminUser): Promise<void>
+  /** All or nothing. Adds new people and updates the listed ones; nobody is switched off. */
+  importUsers(rows: { email: string; name: string; role: Role }[]): Promise<{ added: number; updated: number; unchanged: number }>
   /** Admin. Deletes a switched-off person who has no history. The server refuses anyone with scans or edits on record. */
   deleteUser(email: string): Promise<void>
   /** Admin. Loads a guest list in one go (all rows or none). replace retires the current guests first. */

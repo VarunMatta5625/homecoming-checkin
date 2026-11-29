@@ -196,7 +196,7 @@ begin
   perform _ok((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
-      and p.proname not in ('_as', '_as_token', '_back', '_try', '_ok', '_ev', '_evc')) = 24, 'signed-in users can execute exactly the 24 functions the app needs');
+      and p.proname not in ('_as', '_as_token', '_back', '_try', '_ok', '_ev', '_evc')) = 25, 'signed-in users can execute exactly the 25 functions the app needs');
 
   -- Sign-up hook: only listed emails may create an account, and only Supabase Auth may run the hook
   execute 'set local role supabase_auth_admin';
@@ -839,4 +839,49 @@ begin
   perform _ok((whoami()->>'active')::boolean = false, 'a switched-off person is told so');
   perform _back();
   raise notice 'MIGRATION 15 CHECKS PASSED';
+end $t$;
+
+-- Bulk user import (migration 16)
+do $t$
+declare r jsonb; before_n int; e text;
+begin
+  perform _as('admin@homecoming.test');
+  r := admin_import_users('[{"email":"New.One@Homecoming.test","name":"New One","role":"staff"},{"email":"new.two@homecoming.test"}]'::jsonb);
+  perform _back();
+  perform _ok((r->>'added')::int = 2 and (r->>'updated')::int = 0, 'two new people are added');
+  perform _ok((select role::text from staff_users where email = 'new.one@homecoming.test') = 'staff', 'the email is lowercased and the role kept');
+  perform _ok((select role::text from staff_users where email = 'new.two@homecoming.test') = 'volunteer', 'a blank role means volunteer');
+  perform _as('admin@homecoming.test');
+  r := admin_import_users('[{"email":"new.one@homecoming.test","name":"New One","role":"staff"},{"email":"new.two@homecoming.test","name":"Two","role":"volunteer"}]'::jsonb);
+  perform _back();
+  perform _ok((r->>'unchanged')::int = 1 and (r->>'updated')::int = 1, 'a repeat leaves the same person alone and updates a changed name');
+  perform _ok((select display_name from staff_users where email = 'new.two@homecoming.test') = 'Two', 'the name was updated');
+  update staff_users set active = false where email = 'new.two@homecoming.test';
+  perform _as('admin@homecoming.test');
+  r := admin_import_users('[{"email":"new.two@homecoming.test","role":"volunteer"}]'::jsonb);
+  perform _back();
+  perform _ok((select active from staff_users where email = 'new.two@homecoming.test') and (select display_name from staff_users where email = 'new.two@homecoming.test') = 'Two',
+              'a switched-off person is switched back on and keeps their name');
+  -- refusals change nothing
+  select count(*) into before_n from staff_users;
+  perform _as('admin@homecoming.test');
+  e := _try($q$select admin_import_users('[{"email":"ok.person@homecoming.test"},{"email":"not-an-email"}]'::jsonb)$q$);
+  perform _back();
+  perform _ok(e like 'Row 2%valid email%' and (select count(*) from staff_users) = before_n, 'a bad row is named and nothing is added');
+  perform _as('admin@homecoming.test');
+  perform _ok(_try($q$select admin_import_users('[{"email":"a@homecoming.test"},{"email":"A@homecoming.test"}]'::jsonb)$q$) like '%twice%', 'a repeated email is refused');
+  perform _ok(_try($q$select admin_import_users('[{"email":"a@homecoming.test","role":"boss"}]'::jsonb)$q$) like '%role must be%', 'an unknown role is refused');
+  perform _ok(_try($q$select admin_import_users('[{"email":"a@homecoming.test","role":"dev"}]'::jsonb)$q$) like '%only a dev%', 'an admin cannot add a dev');
+  perform _ok(_try($q$select admin_import_users('[{"email":"dev@homecoming.test","role":"staff"}]'::jsonb)$q$) like '%only a dev%', 'an admin cannot change a dev');
+  perform _ok(_try($q$select admin_import_users('[{"email":"admin@homecoming.test","role":"volunteer"}]'::jsonb)$q$) like '%own role%', 'an admin cannot change their own role');
+  perform _ok(_try($q$select admin_import_users('[]'::jsonb)$q$) like '%no people%', 'an empty list is refused');
+  perform _back();
+  perform _as('staff@homecoming.test');
+  perform _ok(_try($q$select admin_import_users('[{"email":"x@homecoming.test"}]'::jsonb)$q$) is not null, 'staff cannot import people');
+  perform _back();
+  perform _as('dev@homecoming.test');
+  r := admin_import_users('[{"email":"new.dev@homecoming.test","role":"dev"}]'::jsonb);
+  perform _back();
+  perform _ok((r->>'added')::int = 1, 'a dev can add a dev');
+  raise notice 'MIGRATION 16 CHECKS PASSED';
 end $t$;
