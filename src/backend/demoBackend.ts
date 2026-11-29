@@ -93,6 +93,20 @@ export const demoBackend: Backend = {
     else list.push(user)
     localStorage.setItem(USERS_KEY, JSON.stringify(list))
   },
+  async importUsers(rows) {
+    const list = readUsers()
+    let added = 0
+    let updated = 0
+    let unchanged = 0
+    for (const r of rows) {
+      const i = list.findIndex((u) => u.email.toLowerCase() === r.email.toLowerCase())
+      if (i < 0) { list.push({ email: r.email, name: r.name, role: r.role, active: true }); added++ }
+      else if (list[i]!.active && list[i]!.role === r.role && (!r.name || r.name === list[i]!.name)) unchanged++
+      else { list[i] = { ...list[i]!, name: r.name || list[i]!.name, role: r.role, active: true }; updated++ }
+    }
+    localStorage.setItem(USERS_KEY, JSON.stringify(list))
+    return { added, updated, unchanged }
+  },
   async deleteUser(email) {
     await sleep(200)
     localStorage.setItem(USERS_KEY, JSON.stringify(readUsers().filter((u) => u.email.toLowerCase() !== email.toLowerCase())))

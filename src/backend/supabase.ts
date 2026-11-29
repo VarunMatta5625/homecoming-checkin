@@ -297,6 +297,12 @@ export const supabaseBackend: Backend = {
     if (error) fail(error)
   },
 
+  async importUsers(rows) {
+    const { data, error } = await sb().rpc('admin_import_users', { p_rows: rows })
+    if (error) migrationFail(error, 16, 'add people from a list')
+    return data as { added: number; updated: number; unchanged: number }
+  },
+
   async deleteUser(email) {
     const { error } = await sb().rpc('admin_delete_user', { p_email: email })
     if (error) migrationFail(error, 11, 'delete people')
