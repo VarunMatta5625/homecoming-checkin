@@ -13,7 +13,7 @@ import { qrPayload } from '../lib/ids.ts'
 import { leaveLayers } from '../lib/layers.ts'
 import type { Parking, Party, Ynm } from '../lib/types.ts'
 
-interface Form {
+export interface Form {
   name: string
   mobile: string
   email: string
@@ -27,15 +27,18 @@ interface Form {
 const EMPTY: Form = { name: '', mobile: '', email: '', batchYear: null, school: null, course: '', spouse: 'no', children: 0, parking: 'none' }
 const yearsOf = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i)
 
-type Errors = Partial<Record<'name' | 'mobile' | 'batchYear' | 'school' | 'course', string>>
+type Errors = Partial<Record<'name' | 'mobile' | 'email' | 'batchYear' | 'school' | 'course', string>>
 
-function validate(f: Form, min: number, max: number): Errors {
+export function validate(f: Form, min: number, max: number): Errors {
   const e: Errors = {}
   if (f.name.trim().length < 2) e.name = 'Enter the alumnus’s full name'
+  else if (f.name.trim().length > 200) e.name = 'The name is too long (200 letters at most)'
   if (mobileDigits(f.mobile).length !== 10) e.mobile = 'Mobile needs 10 digits'
+  if (f.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) e.email = 'The email does not look right'
   if (f.batchYear === null) e.batchYear = 'Choose a batch year (' + min + '–' + max + ')'
   if (!f.school) e.school = 'Choose a school'
   if (!f.course.trim()) e.course = 'Enter the course'
+  else if (f.course.trim().length > 200) e.course = 'The course is too long (200 letters at most)'
   return e
 }
 
@@ -121,13 +124,14 @@ export function RegisterScreen() {
             <span style={{ width: 96, flex: 'none' }}>Mobile</span>
             <input className="num" value={form.mobile} onChange={(e) => set('mobile', e.target.value.replace(/[^\d\s+]/g, ''))} placeholder="+91" inputMode="tel" autoComplete="off" aria-invalid={!!errors.mobile} />
           </label>
-          <label className="cell">
+          <label className={'cell' + (errors.email ? ' err' : '')}>
             <span style={{ width: 96, flex: 'none' }}>Email</span>
-            <input value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="Optional" inputMode="email" autoCapitalize="none" autoComplete="off" />
+            <input value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="Optional" inputMode="email" autoCapitalize="none" autoComplete="off" aria-invalid={!!errors.email} />
           </label>
         </Group>
         {err('name')}
         {err('mobile')}
+        {err('email')}
 
         <Group header="Studies" style={{ marginTop: 20 }}>
           <button type="button" className={'cell' + (errors.batchYear ? ' err' : '')} onClick={() => setPicker('batch')}>

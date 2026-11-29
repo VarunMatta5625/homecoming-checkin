@@ -930,7 +930,7 @@ end $t$;
 
 -- Migration 19: input guards found in the QA pass.
 do $t$
-declare n0 int; pid uuid; i int; e text;
+declare n0 int; pid uuid; i int; e text; r jsonb;
 begin
   select count(*) into n0 from parties where deleted_at is null;
   select id into pid from parties where deleted_at is null order by pass_code limit 1;
@@ -952,6 +952,23 @@ begin
   perform _ok(_try(format('select update_party(%L, ''{"lead_name":"   "}'', ''x'')', pid)) like '%name%', 'a blank name is refused');
   perform _ok(_try(format('select update_party(%L, jsonb_build_object(''lead_name'', repeat(''x'', 201)), ''x'')', pid)) like '%name%', 'a 201-letter name is refused');
   perform _ok(_try(format('select update_party(%L, ''{"lead_name":"Renamed Guest"}'', ''x'')', pid)) is null, 'a normal rename still works');
+  perform _back();
+  -- on-spot guests: bounds on the text a phone can send
+  perform _as('volunteer1@homecoming.test');
+  for i in 1..5 loop
+    r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'party', 'payload', jsonb_build_object(
+      'party', jsonb_build_object('id', gen_random_uuid(), 'passCode', 'GH26-BND' || i, 'qrToken', 'tok-bnd' || i,
+        'leadName', case i when 1 then repeat('x', 5000) when 2 then ' ' else 'Bounds Guest' end, 'batchYear', 2010,
+        'school', case i when 3 then repeat('s', 500) else 'School of Science' end, 'course', case i when 4 then repeat('c', 500) else 'B.Tech' end,
+        'spouse', 'no', 'children', 0, 'parking', 'none'),
+      'contact', jsonb_build_object('mobile', '9000010' || lpad(i::text, 3, '0'), 'email', case i when 5 then 'not an email' else null end)))));
+    perform _ok(r->0->>'status' = 'rejected', 'on-spot guest ' || i || ' with out-of-bounds text is refused (' || coalesce(r->0->>'reason', '') || ')');
+  end loop;
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'party', 'payload', jsonb_build_object(
+    'party', jsonb_build_object('id', gen_random_uuid(), 'passCode', 'GH26-BNDOK', 'qrToken', 'tok-bndok', 'leadName', 'Bounds Fine', 'batchYear', 2010,
+      'school', 'School of Science', 'course', 'B.Tech', 'spouse', 'no', 'children', 0, 'parking', 'none'),
+    'contact', jsonb_build_object('mobile', '9000010999', 'email', 'fine@example.com')))));
+  perform _ok(r->0->>'status' = 'accepted', 'a normal on-spot guest is still accepted');
   perform _back();
   raise notice 'MIGRATION 19 CHECKS PASSED';
 end $t$;

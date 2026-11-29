@@ -3,7 +3,9 @@
 --     admin_import_guests(name, null, true) retired every current guest. It is now refused.
 --  2. device_heartbeat: a phone whose clock was years off made the clock offset overflow an int, so its status was never recorded.
 --     Text is cut to 60 letters, a negative count becomes 0, and each person keeps at most their 20 newest device rows.
---  3. update_party: a blank or very long guest name is refused (a 1 MB name hit an index-size error).
+--  3. _push_party (guests registered on the spot): name 2 to 200 letters, school, department and course up to 200, the email must look like one.
+--     A very long name used to hit an index-size error after the phone had already shown the guest their pass.
+--  4. update_party: a blank or very long guest name is refused (a 1 MB name hit an index-size error).
 
 create or replace function admin_import_guests(p_filename text, p_rows jsonb, p_replace boolean default false) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -126,4 +128,28 @@ begin
   -- Anyone signed in can call this with any device id: keep only their 20 newest rows.
   delete from device_status d where d.user_id = me.id and d.device_id in
     (select x.device_id from device_status x where x.user_id = me.id order by x.last_sync_at desc, x.device_id offset 20);
+end $$;
+
+create or replace function _push_party(me staff_users, p jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
+declare pt jsonb := p->'party'; ct jsonb := p->'contact'; pid uuid := (pt->>'id')::uuid; digits text; mob text; dup uuid; nm text := btrim(pt->>'leadName');
+        em text := nullif(btrim(ct->>'email'), '');
+begin
+  if exists (select 1 from parties where id = pid) then return '{"status":"duplicate"}'::jsonb; end if;
+  if length(coalesce(nm, '')) < 2 or length(nm) > 200 then raise exception 'The name must be 2 to 200 letters'; end if;
+  if length(coalesce(pt->>'school', '')) > 200 or length(coalesce(pt->>'department', '')) > 200 or length(coalesce(pt->>'course', '')) > 200 then
+    raise exception 'School, department and course can be 200 letters at most';
+  end if;
+  if em is not null and (length(em) > 200 or em !~ '^[^@\s]+@[^@\s]+$') then raise exception 'The email does not look right'; end if;
+  digits := right(regexp_replace(coalesce(ct->>'mobile', ''), '\D', '', 'g'), 10);
+  if length(digits) <> 10 then raise exception 'Mobile needs 10 digits'; end if;
+  mob := '+91' || digits;
+  -- Same mobile as an existing party: still create it, but flag it. Never auto-merge.
+  select party_id into dup from party_contacts where mobile = mob limit 1;
+  insert into parties (id, pass_code, qr_token, source, lead_name, batch_year, school, department, course, mobile_last4,
+                       spouse, children, parking, possible_duplicate_of, created_by, updated_by)
+  values (pid, pt->>'passCode', pt->>'qrToken', 'onspot', nm, (pt->>'batchYear')::int,
+          pt->>'school', pt->>'department', pt->>'course', right(digits, 4),
+          (pt->>'spouse')::ynm, (pt->>'children')::int, coalesce(pt->>'parking', 'none')::parking_type, dup, me.id, me.id);
+  insert into party_contacts (party_id, mobile, email) values (pid, mob, em);
+  return '{"status":"accepted"}'::jsonb;
 end $$;
