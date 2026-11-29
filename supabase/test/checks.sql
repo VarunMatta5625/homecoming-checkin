@@ -1,10 +1,11 @@
 -- Acceptance checks from the build spec, run as real roles against the migrations.
 update event_settings set hub_issuer = 'https://hub.test/auth/v1';
 -- Signs in as a hub user: the token carries the hub's issuer, the email, and whether the email is verified.
-create function _as_token(p_sub uuid, p_email text, p_iss text, p_verified boolean) returns void language plpgsql as $$
+create function _as_token(p_sub uuid, p_email text, p_iss text, p_verified boolean, p_provider text default 'google') returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claim.sub', p_sub::text, true);
   perform set_config('request.jwt.claims', jsonb_build_object('sub', p_sub, 'iss', p_iss, 'email', p_email,
+    'app_metadata', case when p_provider is null then '{}'::jsonb else jsonb_build_object('provider', p_provider, 'providers', jsonb_build_array(p_provider)) end,
     'user_metadata', jsonb_build_object('email_verified', p_verified))::text, true);
   execute 'set local role authenticated';
 end $$;
@@ -905,4 +906,24 @@ begin
   perform _back();
   perform _ok(jsonb_array_length(r) = 200, 'a batch of 200 is processed');
   raise notice 'MIGRATION 17 CHECKS PASSED';
+end $t$;
+
+-- Migration 18: whoami trusts the server-set sign-in provider, not the user-writable user_metadata.
+do $t$
+declare r jsonb; uid uuid := (select id from auth.users where email = 'volunteer1@homecoming.test'); evil uuid := gen_random_uuid();
+begin
+  perform _as_token(uid, 'volunteer1@homecoming.test', 'https://hub.test/auth/v1', true, 'google');
+  perform _ok(whoami() is not null, 'a Google sign-in with a listed email still gets in');
+  perform _back();
+  perform _as_token(evil, 'volunteer1@homecoming.test', 'https://hub.test/auth/v1', true, 'email');
+  perform _ok(whoami() is null, 'an email/password hub account claiming a listed email (user_metadata says verified) is refused');
+  perform _ok(_try('select push_batch(''[]''::jsonb)') is not null, 'and cannot call push_batch');
+  perform _back();
+  perform _as_token(evil, 'volunteer1@homecoming.test', 'https://hub.test/auth/v1', true, null);
+  perform _ok(whoami() is null, 'a token with no app_metadata provider is refused');
+  perform _back();
+  reset role;
+  perform _ok((select auth_user_id from staff_users where email = 'volunteer1@homecoming.test') = uid, 'the refused attempts did not take over the staff row');
+  perform _back();
+  raise notice 'MIGRATION 18 CHECKS PASSED';
 end $t$;

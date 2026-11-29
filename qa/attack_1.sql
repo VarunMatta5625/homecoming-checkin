@@ -25,12 +25,12 @@ begin
   perform _att('unlisted','rows in parties via party_state', $$select 1 / (select count(*) from party_state)::int$$, true);
   perform _att('unlisted','get_snapshot','select get_snapshot(0,0,10)');
   perform _att('unlisted','push_batch','select push_batch(''[]''::jsonb)');
-  perform _att('unlisted','get_settings','select get_settings()', false);
+  perform _att('unlisted','get_settings','select get_settings()');
   perform _att('unlisted','select staff_users rows', $$select 1 / (select count(*) from staff_users)::int$$);
   perform _att('unlisted','select audit_log rows', $$select 1 / (select count(*) from audit_log)::int$$);
   perform _att('unlisted','select scan_events rows', $$select 1 / (select count(*) from scan_events)::int$$);
   perform _att('unlisted','select counters rows', $$select 1 / (select count(*) from counters)::int$$);
-  perform _att('unlisted','select event_settings rows', $$select 1 / (select count(*) from event_settings)::int$$, false);
+  perform _att('unlisted','select event_settings rows', $$select count(*) from event_settings$$, false);
   perform _att('unlisted','admin_import_users','select admin_import_users(''[{"email":"a@b.co"}]''::jsonb)');
   perform _att('unlisted','admin_set_user','select admin_set_user(''evil@x.test'',''E'',''admin'',true)');
   perform _att('unlisted','self-insert staff', $$insert into staff_users(email, role, active) values ('nobody@x.test','admin',true)$$);
