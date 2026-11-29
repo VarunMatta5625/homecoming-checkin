@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { backend } from '../backend/index.ts'
 import { counterLabel } from '../lib/counters.ts'
+import { applyUpdate } from '../lib/update.ts'
 import { pendingCount, startOver } from '../lib/actions.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
 import { prefs } from '../lib/prefs.ts'
@@ -46,7 +47,7 @@ export function Banners({ className }: { className?: string }) {
         </Banner>
       )}
       {needRefresh && updateSW && status.pending === 0 && (
-        <Banner kind="info" icon="download" title="Update available" action={<Btn kind="secondary" sm onClick={() => void updateSW(true)}>Update now</Btn>}>
+        <Banner kind="info" icon="download" title="Update available" action={<Btn kind="secondary" sm onClick={() => void applyUpdate()}>Update now</Btn>}>
           A new version is ready. It only installs when you tap Update.
         </Banner>
       )}
