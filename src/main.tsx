@@ -5,7 +5,7 @@ import { registerSW } from 'virtual:pwa-register'
 import App from './App.tsx'
 import { initAuth } from './backend/supabase.ts'
 import { startOver } from './lib/actions.ts'
-import { LIVE } from './lib/config.ts'
+import { HUB, LIVE } from './lib/config.ts'
 import { applyAppearance, prefs } from './lib/prefs.ts'
 import { ui } from './lib/ui.ts'
 import './styles/tokens.css'
@@ -23,7 +23,9 @@ if (LIVE) {
   initAuth()
   // Demo mode shares this address and leaves a fake session behind (its ids are not UUIDs). It can never sync, so drop it with its fake data.
   const s = prefs.get().session
-  if (s && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s.actorId)) void startOver(null)
+  // A phone from before hub sign-in has a session but no campus: it has to sign in again, or every request would fail.
+  if (s && HUB && !prefs.get().campusCode) void startOver(null)
+  else if (s && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s.actorId)) void startOver(null)
 }
 
 // Register the service worker once, at boot, so the app shell is cached before sign-in finishes.

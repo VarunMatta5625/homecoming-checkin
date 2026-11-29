@@ -5,7 +5,7 @@ import { newId, newPassCode, newQrToken } from './ids.ts'
 import { prefs } from './prefs.ts'
 import { kickSync, net, nextStamp } from './sync.ts'
 import type { Method, Parking, Party, PartyContact, ScanEvent, Session, Ynm } from './types.ts'
-import { DEFAULT_CAMPUS, getCampus, setCampus } from './campus.ts'
+import { getCampus } from './campus.ts'
 import { BUILTIN_COUNTERS } from './config.ts'
 import { countersStore } from './counters.ts'
 import { allowance, undoBlockedBy, STAGE_LABEL, whyNot } from './stage.ts'
@@ -183,7 +183,6 @@ export async function pendingCount() {
 /** Invariant 7: only called after the person has seen the unsynced warning and confirmed, or when the outbox is empty. */
 export async function signOutAndWipe() {
   await backend.signOut().catch(() => {})
-  prefs.set({ campusCode: null })
   await startOver(null)
 }
 
@@ -192,10 +191,8 @@ export async function switchCampus(code: string) {
   if ((await pendingCount()) > 0) throw new Error('Sync the scans on this phone first')
   const session = await backend.switchCampus?.(code)
   if (!session) throw new Error('You’re not on that campus’s list')
-  prefs.set({ campusCode: code })
-  setCampus(DEFAULT_CAMPUS)
   countersStore.set({ list: BUILTIN_COUNTERS })
-  await startOver(session)
+  await startOver(session, code)
 }
 
 /**
@@ -203,8 +200,10 @@ export async function switchCampus(code: string) {
  * nothing was waiting to sync, so the phone becomes theirs (they pick a counter and download the roster again).
  * Leaves the app first; the wipe can't hold the UI hostage if the local database is busy.
  */
-export async function startOver(session: Session | null) {
-  prefs.set({ session, sessionExpired: false, accessRemoved: false, counter: null, rosterAt: null, lastSyncAt: null, wipePending: true, partyCursor: 0, eventCursor: 0 })
+export async function startOver(session: Session | null, campusCode?: string) {
+  // Signed out: no campus either, so the next sign-in asks every campus. The campus change and the wipe flag go in one write,
+  // so nothing can sync the new campus's data into the old local copy. The campus name follows from the campusCode change (sync.ts).
+  prefs.set({ campusCode: session ? (campusCode ?? prefs.get().campusCode) : null, session, sessionExpired: false, accessRemoved: false, counter: null, rosterAt: null, lastSyncAt: null, wipePending: true, partyCursor: 0, eventCursor: 0 })
   await finishWipe()
 }
 
