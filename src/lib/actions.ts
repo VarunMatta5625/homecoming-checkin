@@ -5,7 +5,9 @@ import { newId, newPassCode, newQrToken } from './ids.ts'
 import { prefs } from './prefs.ts'
 import { kickSync, net, nextStamp } from './sync.ts'
 import type { Method, Parking, Party, PartyContact, ScanEvent, Session, Ynm } from './types.ts'
-import { getCampus } from './campus.ts'
+import { DEFAULT_CAMPUS, getCampus, setCampus } from './campus.ts'
+import { BUILTIN_COUNTERS } from './config.ts'
+import { countersStore } from './counters.ts'
 import { allowance, undoBlockedBy, STAGE_LABEL, whyNot } from './stage.ts'
 import { headsOf, liveEvents, partyState, registeredKinds, splitHeads, type Kinds } from './state.ts'
 import type { Checkpoint } from './types.ts'
@@ -181,7 +183,19 @@ export async function pendingCount() {
 /** Invariant 7: only called after the person has seen the unsynced warning and confirmed, or when the outbox is empty. */
 export async function signOutAndWipe() {
   await backend.signOut().catch(() => {})
+  prefs.set({ campusCode: null })
   await startOver(null)
+}
+
+/** Dev: work at another campus. Like signing out and in again: nothing may be waiting to sync, and this phone downloads that campus's guest list. */
+export async function switchCampus(code: string) {
+  if ((await pendingCount()) > 0) throw new Error('Sync the scans on this phone first')
+  const session = await backend.switchCampus?.(code)
+  if (!session) throw new Error('You’re not on that campus’s list')
+  prefs.set({ campusCode: code })
+  setCampus(DEFAULT_CAMPUS)
+  countersStore.set({ list: BUILTIN_COUNTERS })
+  await startOver(session)
 }
 
 /**

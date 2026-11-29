@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App.tsx'
-import { sb } from './backend/supabase.ts'
+import { initAuth } from './backend/supabase.ts'
 import { startOver } from './lib/actions.ts'
 import { LIVE } from './lib/config.ts'
 import { applyAppearance, prefs } from './lib/prefs.ts'
@@ -20,7 +20,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyAppea
 if (LIVE) {
   // Build the Supabase client before the router runs. Coming back from Google, it trades the ?code= in the address for a
   // session; if the router has already redirected away, that code is lost and the sign-in silently never completes.
-  sb()
+  initAuth()
   // Demo mode shares this address and leaves a fake session behind (its ids are not UUIDs). It can never sync, so drop it with its fake data.
   const s = prefs.get().session
   if (s && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s.actorId)) void startOver(null)

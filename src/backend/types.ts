@@ -3,7 +3,14 @@ import type { Counter } from '../lib/config.ts'
 import type { Campus } from '../lib/campus.ts'
 import type { OutboxItem, Party, PartyContact, PushResult, ScanEvent, Session, Role } from '../lib/types.ts'
 
-export type SignInResult = { session: Session } | { rejectedEmail: string } | { error: string }
+/** One campus that accepted the person at sign-in. A dev is on every campus, so they get to choose. */
+export interface CampusChoice {
+  code: string
+  name: string
+  session: Session
+}
+
+export type SignInResult = { session: Session } | { choose: CampusChoice[] } | { rejectedEmail: string } | { error: string }
 
 export interface ImportResult {
   imported: number
@@ -104,6 +111,8 @@ export interface Snapshot {
 export interface Backend {
   /** Resolves to the session, or the email when it is not on the allowlist (whoami returned null). */
   signInWithGoogle(): Promise<SignInResult>
+  /** Hub sign-in only. The person's session at another campus, or null when that campus does not list them. */
+  switchCampus?(code: string): Promise<Session | null>
   /** After a redirect back from Google: the session if there is one. */
   resume?(): Promise<SignInResult | null>
   signInDemo?(who: 'volunteer' | 'staff' | 'admin' | 'unlisted'): Promise<SignInResult>

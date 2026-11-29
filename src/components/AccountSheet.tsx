@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { APP_VERSION, DEMO } from '../lib/config.ts'
+import { APP_VERSION, CAMPUSES, DEMO, HUB } from '../lib/config.ts'
 import { setCampus, useCampus, getCampus } from '../lib/campus.ts'
 import { activeCounters, counterLabel, useCountersByStage } from '../lib/counters.ts'
 import { STAGE_LABEL } from '../lib/stage.ts'
-import { resetDemoData, signOutAndWipe } from '../lib/actions.ts'
+import { resetDemoData, signOutAndWipe, switchCampus } from '../lib/actions.ts'
 import { applyCounter } from '../lib/counter.ts'
 import { ago, fmtTime, initials, roleLabel } from '../lib/format.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
@@ -57,6 +57,8 @@ export function AccountSheet() {
   const navigate = useNavigate()
   const [picker, setPicker] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [switching, setSwitching] = useState<string | null>(null)
+  const [switchError, setSwitchError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const campus = useCampus()
   const s = p.session
@@ -82,6 +84,15 @@ export function AccountSheet() {
         </div>
 
         <Group>
+          {HUB && (
+            <div className="cell"><span className="grow">Campus</span><span className="val">{campus.name}</span></div>
+          )}
+          {HUB && s.role === 'dev' && CAMPUSES.filter((c) => c.code !== campus.code).map((c) => (
+            <button key={c.code} type="button" className="cell" style={{ color: 'var(--tint)' }} onClick={() => { setSwitchError(null); setSwitching(c.code) }}>
+              <Icon name="refresh" size="m" />
+              <span className="grow">Switch to {c.name}</span>
+            </button>
+          ))}
           <button type="button" className="cell" onClick={() => setPicker(true)}>
             <span className="grow">Counter</span>
             <span className="val">{counterLabel(p.counter ?? '')}</span>
@@ -148,6 +159,17 @@ export function AccountSheet() {
         </div>
       </Sheet>
 
+      {switching && (
+        <Alert
+          title={'Switch to ' + (CAMPUSES.find((c) => c.code === switching)?.name ?? '') + '?'}
+          body={switchError ?? 'This phone clears its guest list and downloads that campus’s list. Scans must be synced first.'}
+          onClose={() => setSwitching(null)}
+          actions={[
+            { label: 'Cancel', onClick: () => setSwitching(null) },
+            { label: 'Switch', kind: 'bold', onClick: () => void switchCampus(switching).then(() => { setSwitching(null); ui.set({ account: false }) }).catch((e: unknown) => setSwitchError(e instanceof Error ? e.message : 'Couldn’t switch')) },
+          ]}
+        />
+      )}
       {picker && <CounterPicker initial={p.counter} onDone={applyCounter} onClose={() => setPicker(false)} />}
       {confirm &&
         (status.pending > 0 ? (

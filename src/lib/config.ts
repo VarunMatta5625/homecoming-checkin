@@ -1,7 +1,27 @@
 /** Live mode talks to Supabase. Without both values (or with VITE_DEMO=true) the app runs on built-in demo data. */
 export const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? '').trim()
 export const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim()
-export const LIVE = !!SUPABASE_URL && !!SUPABASE_KEY && import.meta.env.VITE_DEMO !== 'true'
+/** Sign-in through the hub: everyone signs in at the hub, and the campus projects trust its token. */
+export const HUB_URL = (import.meta.env.VITE_HUB_URL ?? '').trim()
+export const HUB_KEY = (import.meta.env.VITE_HUB_KEY ?? '').trim()
+export interface CampusConn {
+  code: string
+  name: string
+  url: string
+  key: string
+}
+/** VITE_CAMPUSES is a JSON list of { code, name, url, key }. URLs and publishable keys are public values. */
+function readCampuses(): CampusConn[] {
+  try {
+    const raw = JSON.parse(import.meta.env.VITE_CAMPUSES ?? '[]') as Partial<CampusConn>[]
+    return raw.filter((c): c is CampusConn => !!c.code && !!c.name && !!c.url && !!c.key)
+  } catch {
+    return []
+  }
+}
+export const CAMPUSES: CampusConn[] = readCampuses()
+export const HUB = !!HUB_URL && !!HUB_KEY && CAMPUSES.length > 0
+export const LIVE = import.meta.env.VITE_DEMO !== 'true' && (HUB || (!!SUPABASE_URL && !!SUPABASE_KEY))
 export const DEMO = !LIVE
 export const APP_VERSION = __APP_VERSION__
 export const EVENT_NAME = 'Homecoming 2026'

@@ -1,11 +1,20 @@
 -- Acceptance checks from the build spec, run as real roles against the migrations.
-create function _as(who text) returns void language plpgsql as $$
+update event_settings set hub_issuer = 'https://hub.test/auth/v1';
+-- Signs in as a hub user: the token carries the hub's issuer, the email, and whether the email is verified.
+create function _as_token(p_sub uuid, p_email text, p_iss text, p_verified boolean) returns void language plpgsql as $$
 begin
-  perform set_config('request.jwt.claim.sub', (select id::text from auth.users where email = who), true);
+  perform set_config('request.jwt.claim.sub', p_sub::text, true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_sub, 'iss', p_iss, 'email', p_email,
+    'user_metadata', jsonb_build_object('email_verified', p_verified))::text, true);
   execute 'set local role authenticated';
 end $$;
+create function _as(who text) returns void language plpgsql as $$
+begin
+  perform _as_token((select id from auth.users where email = who), who, 'https://hub.test/auth/v1',
+                    (select email_confirmed_at is not null from auth.users where email = who));
+end $$;
 create function _back() returns void language plpgsql as $$
-begin execute 'reset role'; perform set_config('request.jwt.claim.sub', '', true); end $$;
+begin execute 'reset role'; perform set_config('request.jwt.claim.sub', '', true); perform set_config('request.jwt.claims', '', true); end $$;
 -- Runs sql; returns the error text, or null when it succeeded.
 create function _try(sql text) returns text language plpgsql as $$
 begin execute sql; return null; exception when others then return sqlerrm; end $$;
@@ -183,11 +192,11 @@ begin
     select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
-      and p.proname not in ('_as', '_back', '_try', '_ok', '_ev', '_evc')), 'anon can execute no function in the public schema');
+      and p.proname not in ('_as', '_as_token', '_back', '_try', '_ok', '_ev', '_evc')), 'anon can execute no function in the public schema');
   perform _ok((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
-      and p.proname not in ('_as', '_back', '_try', '_ok', '_ev', '_evc')) = 24, 'signed-in users can execute exactly the 24 functions the app needs');
+      and p.proname not in ('_as', '_as_token', '_back', '_try', '_ok', '_ev', '_evc')) = 24, 'signed-in users can execute exactly the 24 functions the app needs');
 
   -- Sign-up hook: only listed emails may create an account, and only Supabase Auth may run the hook
   execute 'set local role supabase_auth_admin';
@@ -787,4 +796,47 @@ begin
   perform _ok(true, 'with a dev active, the last admin can be switched off');
   update staff_users set active = true where email = 'admin@homecoming.test';
   raise notice 'DEV ROLE CHECKS PASSED';
+end $t$;
+
+-- Hub login (migration 15)
+do $t$
+declare u1 uuid := gen_random_uuid(); u2 uuid := gen_random_uuid(); r jsonb; fk int;
+begin
+  perform _ok((select count(*) from pg_constraint where conrelid = 'staff_users'::regclass and contype = 'f' and confrelid = 'auth.users'::regclass) = 0,
+              'staff_users no longer points at auth.users');
+  insert into staff_users (email, display_name, role, active) values ('hub.person@homecoming.test', 'Hub Person', 'volunteer', true);
+  -- a hub user that does not exist in this project's auth.users links by the email in the token
+  perform _as_token(u1, 'hub.person@homecoming.test', 'https://hub.test/auth/v1', true);
+  r := whoami();
+  perform _ok(r->>'role' = 'volunteer' and (r->>'active')::boolean, 'a hub token with a listed, verified email signs in');
+  perform _back();
+  perform _ok((select auth_user_id from staff_users where email = 'hub.person@homecoming.test') = u1, 'the hub user id is stored as the link');
+  perform _as_token(u1, 'hub.person@homecoming.test', 'https://hub.test/auth/v1', true);
+  perform _ok(is_active_staff(), 'the link makes the person active staff for every policy');
+  perform _back();
+  -- the same email arriving with another hub user id relinks
+  perform _as_token(u2, 'hub.person@homecoming.test', 'https://hub.test/auth/v1', true);
+  perform _ok(whoami()->>'role' = 'volunteer', 'a changed hub user id relinks');
+  perform _back();
+  perform _ok((select auth_user_id from staff_users where email = 'hub.person@homecoming.test') = u2, 'the new id replaced the old link');
+  -- refusals
+  perform _as_token(u1, 'hub.person@homecoming.test', 'https://evil.test/auth/v1', true);
+  perform _ok(whoami() is null, 'a token from another issuer is refused');
+  perform _back();
+  perform _as_token(u1, 'hub.person@homecoming.test', 'https://hub.test/auth/v1', false);
+  perform _ok(whoami() is null, 'an unverified email is refused');
+  perform _back();
+  perform _as_token(u1, 'nobody@homecoming.test', 'https://hub.test/auth/v1', true);
+  perform _ok(whoami() is null, 'an email that is not on the list is refused');
+  perform _back();
+  update event_settings set hub_issuer = null;
+  perform _as_token(u2, 'hub.person@homecoming.test', 'https://hub.test/auth/v1', true);
+  perform _ok(whoami() is null, 'with no hub issuer set, nobody gets in');
+  perform _back();
+  update event_settings set hub_issuer = 'https://hub.test/auth/v1';
+  update staff_users set active = false where email = 'hub.person@homecoming.test';
+  perform _as_token(u2, 'hub.person@homecoming.test', 'https://hub.test/auth/v1', true);
+  perform _ok((whoami()->>'active')::boolean = false, 'a switched-off person is told so');
+  perform _back();
+  raise notice 'MIGRATION 15 CHECKS PASSED';
 end $t$;

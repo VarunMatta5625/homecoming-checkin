@@ -9,6 +9,8 @@ export interface Prefs {
   theme: 'auto' | 'light' | 'dark'
   bigText: boolean
   session: Session | null
+  /** Which campus project this phone works with (hub sign-in only). Set when sign-in finds the campus; cleared on sign-out. */
+  campusCode: string | null
   sessionExpired: boolean
   /** The server says this account was switched off or removed. The phone signs out (it asks first when scans are unsent). */
   accessRemoved: boolean
@@ -33,6 +35,7 @@ const defaults: Prefs = {
   theme: 'auto',
   bigText: false,
   session: null,
+  campusCode: null,
   sessionExpired: false,
   accessRemoved: false,
   rosterAt: null,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { backend } from '../backend/index.ts'
-import type { SignInResult } from '../backend/types.ts'
+import type { CampusChoice, SignInResult } from '../backend/types.ts'
 import { Btn, Chip, Icon, Logo } from '../components/ui.tsx'
 import { DEMO } from '../lib/config.ts'
 import { initials } from '../lib/format.ts'
@@ -16,10 +16,14 @@ export function SignInScreen() {
   const [returned] = useState(signInReturnError)
   const [rejected, setRejected] = useState<string | null>(returned === 'not-listed' ? '' : null)
   const [desk, setDesk] = useState(false)
+  const [choices, setChoices] = useState<CampusChoice[] | null>(null)
+  // Back from Google with a session, asking the campuses about it. Shown only if it takes a moment.
+  const [finding, setFinding] = useState(false)
   const [error, setError] = useState<string | null>(returned === 'other' ? 'Google sign-in didn’t finish. Try again.' : null)
 
   const finish = (r: SignInResult) => {
     if ('session' in r) prefs.set({ session: r.session, sessionExpired: false })
+    else if ('choose' in r) setChoices(r.choose)
     else if ('rejectedEmail' in r) setRejected(r.rejectedEmail)
     else setError(r.error)
   }
@@ -38,8 +42,26 @@ export function SignInScreen() {
 
   // Back from Google's page: pick up the session it created.
   useEffect(() => {
-    void backend.resume?.().then((r) => r && finish(r)).catch(() => {})
+    const t = setTimeout(() => setFinding(true), 400)
+    void backend.resume?.().then((r) => r && finish(r)).catch(() => {}).finally(() => { clearTimeout(t); setFinding(false) })
+    return () => clearTimeout(t)
   }, [])
+
+  if (choices)
+    return (
+      <main className="screen notabs stack" style={{ alignItems: 'center', textAlign: 'center', padding: '72px 24px 0', gap: 10 }}>
+        <h1 className="t-title" style={{ margin: 0, fontSize: 26, lineHeight: '32px', fontWeight: 700 }}>Choose your campus</h1>
+        <p className="t-body muted" style={{ margin: 0 }}>You can work at more than one campus. You can switch later from the Account menu.</p>
+        <div className="group" style={{ margin: '16px 0 0', width: '100%', textAlign: 'left' }}>
+          {choices.map((c) => (
+            <button key={c.code} type="button" className="cell" onClick={() => { prefs.set({ campusCode: c.code, session: c.session, sessionExpired: false }) }}>
+              <span className="grow">{c.name}</span>
+              <Icon name="chev-r" size="s" className="chev" />
+            </button>
+          ))}
+        </div>
+      </main>
+    )
 
   if (rejected !== null)
     return (
@@ -72,9 +94,9 @@ export function SignInScreen() {
       <h1 className="lt" style={{ padding: '28px 0 0', fontSize: 30, lineHeight: '36px' }}>Welcome, volunteers</h1>
       <p className="t-body muted" style={{ margin: 0, maxWidth: 320 }}>Check guests in at the gate, even when the signal drops.</p>
       <div className="stack g2" style={{ width: '100%', marginTop: 28 }}>
-        <Btn kind="primary" disabled={busy} onClick={() => void run()}>
+        <Btn kind="primary" disabled={busy || finding} onClick={() => void run()}>
           <span style={{ fontWeight: 800, background: '#fff', color: 'var(--btn)', width: 24, height: 24, borderRadius: 12, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 14 }}>G</span>
-          {busy ? 'Signing in…' : 'Continue with Google'}
+          {busy ? 'Signing in…' : finding ? 'Finding your campus…' : 'Continue with Google'}
         </Btn>
         <span className="t-cap muted">Use your GITAM college account</span>
         {error && <div className="err-msg" style={{ justifyContent: 'center' }}><Icon name="alert" size="s" />{error}</div>}

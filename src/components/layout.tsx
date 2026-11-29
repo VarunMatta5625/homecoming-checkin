@@ -59,6 +59,7 @@ export function Banners({ className }: { className?: string }) {
 async function resumeSession(r: SignInResult): Promise<string | null> {
   if ('error' in r) return r.error
   if ('rejectedEmail' in r) return 'That account isn’t on the list.'
+  if ('choose' in r) return 'Sign out from the Account menu, then sign in again to choose a campus.'
   if (r.session.actorId !== prefs.get().session?.actorId) {
     // Unsynced changes belong to the old account. With none, the new person simply takes over this phone.
     if ((await pendingCount()) === 0) {
