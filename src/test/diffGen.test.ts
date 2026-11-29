@@ -51,6 +51,8 @@ describe.skipIf(!process.env.DIFF_OUT)('differential generator', () => {
         }
         void eventKinds
       }
+      const st = partyState(p, accepted).stages
+      out.push(`insert into _expect values ('${p.id}', ${st.security.alumnus}, ${st.security.spouse}, ${st.security.kids}, ${st.entry.alumnus}, ${st.entry.spouse}, ${st.entry.kids}, ${st.dinner.alumnus}, ${st.dinner.spouse}, ${st.dinner.kids});`)
     }
     writeFileSync(process.env.DIFF_OUT!, out.join('\n') + '\n')
   })

@@ -9,6 +9,8 @@ docker exec -i gh26-attack psql -U postgres -v ON_ERROR_STOP=1 -q < qa/attack_pr
 {
 cat <<'SQL'
 create table _diff (sc int, step int, op text, want text, got text);
+create table _expect (party uuid, sa int, ss int, sk int, ea int, es int, ek int, da int, ds int, dk int);
+grant all on _expect to authenticated;
 grant all on _diff to authenticated;
 create function _dpb(sc int, step int, op text, item jsonb, want text) returns void language plpgsql as $$
 declare r jsonb; st text;
@@ -23,6 +25,7 @@ cat "$OUT"
 echo "reset role;"
 echo "select count(*) as scenarios_ops from scan_events;"
 echo "select * from _diff order by sc, step limit 30;"
+echo "select count(*) as totals_checked, count(*) filter (where (v.security_alumnus,v.security_spouse,v.security_kids,v.entry_alumnus,v.entry_spouse,v.entry_kids,v.dinner_alumnus,v.dinner_spouse,v.dinner_kids) is distinct from (e.sa,e.ss,e.sk,e.ea,e.es,e.ek,e.da,e.ds,e.dk)) as total_mismatches from _expect e join party_state v on v.party_id = e.party;"
 echo "select count(*) as mismatches from _diff;"
 echo "commit;"
 } | docker exec -i gh26-attack psql -U postgres -v ON_ERROR_STOP=1

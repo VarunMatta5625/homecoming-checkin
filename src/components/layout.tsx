@@ -46,7 +46,7 @@ export function Banners({ className }: { className?: string }) {
           The app was updated in another window. Reload here too. Nothing on this phone is lost.
         </Banner>
       )}
-      {needRefresh && updateSW && status.pending === 0 && (
+      {needRefresh && updateSW && status.pending - status.failed === 0 && (  // refused items never send, so they must not block an update
         <Banner kind="info" icon="download" title="Update available" action={<Btn kind="secondary" sm onClick={() => void applyUpdate()}>Update now</Btn>}>
           A new version is ready. It only installs when you tap Update.
         </Banner>
