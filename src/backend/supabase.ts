@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { CAMPUSES, HUB, HUB_KEY, HUB_URL, SUPABASE_KEY, SUPABASE_URL, type CampusConn, type Counter } from '../lib/config.ts'
-import { authFailure } from '../lib/authError.ts'
+import { authFailure, whoamiOutcome } from '../lib/authError.ts'
 import { prefs } from '../lib/prefs.ts'
 import type { OutboxItem, Party, PartyContact, PushResult, ScanEvent, Session } from '../lib/types.ts'
 import type { GuestRow, PassRow } from '../lib/guestImport.ts'
@@ -158,18 +158,18 @@ async function fetchPages(from: Cursors, onPage?: (parties: number) => void): Pr
 interface Who { id: string; email: string; name: string; role: Session['role']; active: boolean }
 const asSession = (w: Who): Session => ({ actorId: w.id, email: w.email, name: w.name, role: w.role })
 
-/** Asks one campus "am I on your list?". unreachable: no answer (offline, project paused), which is not the same as "no". */
-async function whoamiAt(c: SupabaseClient): Promise<{ who: Who | null; unreachable: boolean }> {
+/** Asks one campus "am I on your list?". unreachable: no answer (offline, project paused). refused: it cannot take this sign-in (set-up problem). Neither is the same as "no". */
+async function whoamiAt(c: SupabaseClient): Promise<{ who: Who | null; unreachable: boolean; refused: boolean }> {
   try {
     const { data, error } = await c.rpc('whoami')
     if (error) {
-      const down = !error.code && (!('status' in error) || !(error as { status?: number }).status || ((error as { status?: number }).status ?? 0) >= 500)
-      return { who: null, unreachable: down || /fetch|network|timeout/i.test(error.message) }
+      const why = whoamiOutcome(error)
+      return { who: null, unreachable: why === 'down', refused: why === 'refused' }
     }
     const w = data as Who | null
-    return { who: w && w.active !== false && w.id ? w : null, unreachable: false }
+    return { who: w && w.active !== false && w.id ? w : null, unreachable: false, refused: false }
   } catch {
-    return { who: null, unreachable: true }
+    return { who: null, unreachable: true, refused: false }
   }
 }
 
@@ -199,6 +199,8 @@ async function sessionFromWhoami(): Promise<SignInResult> {
   }
   if (found.length > 1) return { choose: found.map((f) => ({ code: f.c.code, name: f.c.name, session: asSession(f.who!) })) }
   if (results.some((r) => r.unreachable)) return { error: 'Couldn’t reach every campus. Check your signal and try again.' }
+  const refusedBy = results.find((r) => r.refused)
+  if (refusedBy) return { error: refusedBy.c.name + ' can’t accept this sign-in yet. Try again, and if it keeps happening, tell the volunteer desk.' }
   // Every campus answered and none lists this person: they get nothing, and are signed out of the hub.
   deliberate = true
   await hub().auth.signOut({ scope: 'local' })
@@ -229,6 +231,7 @@ export const supabaseBackend: Backend = {
     if (!c) return null
     const r = await whoamiAt(campusClient(c))
     if (r.unreachable) throw new Error('Couldn’t reach ' + c.name + '. Check your signal and try again.')
+    if (r.refused) throw new Error(c.name + ' can’t accept this sign-in yet. Tell the volunteer desk.')
     return r.who ? asSession(r.who) : null
   },
 
