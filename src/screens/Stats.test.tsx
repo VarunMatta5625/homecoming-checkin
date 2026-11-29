@@ -210,13 +210,15 @@ describe('Entry tab', () => {
     expect(screen.getByRole('heading', { name: 'Arrived of 10 expected' })).toBeTruthy()
     expect(screen.getByRole('img', { name: '70 percent arrived' })).toBeTruthy()
   })
-  it('estimates who is here, and says so', () => {
+  it('shows who is here by kind, from real counts, and the funnel of stages', () => {
     const { parties, events } = scenario()
     load(parties, events)
     mount()
-    expect(screen.getByRole('img', { name: 'Expected: 5 alumni, 2 spouses, 3 children' })).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'Arrived, estimated: 4 alumni, 1 spouses, 2 children' })).toBeTruthy()
-    expect(screen.getByText('7 · estimated')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Registered: 5 alumni, 2 spouses, 3 kids' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Checked in: 4 alumni, 1 spouses, 2 kids' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Event check-in: 7 of 10 arrived' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Dinner: 0 of 10 arrived' })).toBeTruthy()
+    expect(screen.queryByText(/estimated/)).toBeNull()
   })
   it('splits walk-ins from pre-registered by people, and says how many parties', () => {
     const { parties, events } = scenario()

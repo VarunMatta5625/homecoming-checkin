@@ -1,6 +1,7 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useRef, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLayer } from '../lib/layers.ts'
+import { useSheetDrag } from '../lib/sheetDrag.ts'
 import { mmss, parkingLabel } from '../lib/format.ts'
 import type { SyncStatus } from '../lib/hooks.ts'
 import type { Parking } from '../lib/types.ts'
@@ -135,10 +136,12 @@ export function Banner({ kind = 'warn', icon = 'wifi-off', title, children, acti
 /** `footer` stays pinned under a scrolling body, so a long list never pushes the main button off screen. */
 export function Sheet({ title, onClose, children, action, footer }: { title: string; onClose: () => void; children: ReactNode; action?: ReactNode; footer?: ReactNode }) {
   useLayer(onClose)
+  const ref = useRef<HTMLDivElement>(null)
+  useSheetDrag(ref, onClose)
   return (
     <Overlay>
       <div className="scrim" onClick={onClose} />
-      <div className={'sheet' + (footer ? ' has-foot' : '')} role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={ref} className={'sheet' + (footer ? ' has-foot' : '')} role="dialog" aria-modal="true" aria-label={title}>
         <div className="grab" />
         <div className="sheet-top">
           <span className="t-head">{title}</span>

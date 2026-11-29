@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { REASONS_UNDO } from '../lib/config.ts'
 import { counterLabel } from '../lib/counters.ts'
 import { fmtTime } from '../lib/format.ts'
+import { STAGE_LABEL } from '../lib/stage.ts'
 import { voidEvent } from '../lib/actions.ts'
 import type { ScanEvent } from '../lib/types.ts'
 import { Btn, Group, Icon, Sheet } from './ui.tsx'
@@ -12,7 +13,7 @@ export function UndoSheet({ event, who, detail, onClose, onUndone }: { event: Sc
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const title = 'Checked in ' + event.qty + ' · ' + who
+  const title = STAGE_LABEL[event.checkpoint] + ' · ' + who
 
   const confirm = async () => {
     if (!reason || busy) return

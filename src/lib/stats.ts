@@ -1,5 +1,5 @@
-import type { PartyState } from './state.ts'
-import type { Party } from './types.ts'
+import { addKinds, headsOf, NO_ONE, type Kinds, type PartyState } from './state.ts'
+import type { Checkpoint, Party } from './types.ts'
 
 /** Stats are computed on the phone from the roster, so they cover only what this phone has heard about. No backend call. */
 
@@ -75,7 +75,8 @@ export interface Stats {
   decades: { label: string; n: number }[]
   campusSchools: { key: string; n: number }[]
   parking: { four: Tally; two: Tally }
-  split: { exp: [number, number, number]; arr: [number, number, number] }
+  /** Real counts by kind: what was registered, and what each stage has counted so far. */
+  kinds: { registered: Kinds; stages: Record<Checkpoint, Kinds> }
   walkIns: { parties: number; people: number }
 }
 
@@ -89,7 +90,7 @@ export function computeStats(rows: Row[]): Stats {
   const decades = new Map<number, number>()
   const campus = new Map<string, number>()
   const parking = { four: { exp: 0, arr: 0 }, two: { exp: 0, arr: 0 } }
-  const split = { exp: [0, 0, 0] as [number, number, number], arr: [0, 0, 0] as [number, number, number] }
+  const kinds = { registered: NO_ONE, stages: { security: NO_ONE, entry: NO_ONE, dinner: NO_ONE } as Record<Checkpoint, Kinds> }
   const walkIns = { parties: 0, people: 0 }
 
   for (const { party: p, st } of rows) {
@@ -115,16 +116,11 @@ export function computeStats(rows: Row[]): Stats {
       bin.exp++
       if (st.entered) bin.arr++
     }
-    // Alumnus first, then spouse, then children. The gate counts heads, not who, so the arrived side is an estimate.
-    const spouseSlot = p.spouse !== 'no' ? 1 : 0
-    const a = Math.min(1, exp), s = Math.min(spouseSlot, exp - a), c = exp - a - s
-    split.exp[0] += a
-    split.exp[1] += s
-    split.exp[2] += c
-    const ha = Math.min(1, here), hs = Math.min(spouseSlot, Math.max(0, here - ha)), hc = here - ha - hs
-    split.arr[0] += ha
-    split.arr[1] += hs
-    split.arr[2] += hc
+    kinds.registered = addKinds(kinds.registered, st.registered)
+    for (const cp of ['security', 'entry', 'dinner'] as const) {
+      const s = st.stages[cp]
+      kinds.stages[cp] = addKinds(kinds.stages[cp], { alumnus: s.alumnus, spouse: s.spouse, kids: s.kids })
+    }
   }
 
   return {
@@ -140,7 +136,7 @@ export function computeStats(rows: Row[]): Stats {
     decades: [...decades].sort((a, b) => a[0] - b[0]).map(([d, n]) => ({ label: d + 's', n })),
     campusSchools: [...campus].map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n),
     parking,
-    split,
+    kinds,
     walkIns,
   }
 }
@@ -215,9 +211,15 @@ export function arrivalSeries(rows: Row[], now: number, expected: number, arrive
   return { bars, peak: Math.max(...bars.filter((b) => b.kind !== 'proj').map((b) => b.n)), current: bars.find((b) => b.kind === 'now')?.n ?? 0, eta, done, slow }
 }
 
-/** People counted at each gate. A party that came in parts counts each part at the gate that scanned it, so the gates add up to "arrived". */
-export function gateRows(counters: { code: string; label: string }[], rows: Row[]) {
+/** People counted at each counter of one stage. A party that came in parts counts each part at the counter that scanned it, so the counters add up to the stage's total. */
+export function counterRows(counters: { code: string; label: string }[], rows: Row[], stage: Checkpoint = 'entry') {
   const per = new Map<string, number>()
-  for (const { st } of rows) for (const [code, n] of Object.entries(st.stages.entry.byCounter)) per.set(code, (per.get(code) ?? 0) + n)
+  for (const { st } of rows) for (const [code, n] of Object.entries(st.stages[stage].byCounter)) per.set(code, (per.get(code) ?? 0) + n)
   return counters.map((c) => ({ code: c.code, label: c.label, n: per.get(c.code) ?? 0 }))
+}
+export const gateRows = counterRows
+
+/** People through one stage, over the people registered: the funnel's rows. */
+export function stageTally(s: Stats, stage: Checkpoint): Tally {
+  return { exp: headsOf(s.kinds.registered), arr: headsOf(s.kinds.stages[stage]) }
 }
