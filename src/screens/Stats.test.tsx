@@ -228,12 +228,10 @@ describe('Entry tab', () => {
   })
   it('counts each gate once per party, so the gates add up to people on campus', () => {
     const { parties, events } = scenario()
-    // Party A is also scanned at Gate 2 five minutes later: must not count twice.
-    events.push(ev(parties[0]!.id, 'entry', 3, T0 + 15 * MIN, { counter: 'GATE-2' }))
     load(parties, events)
     mount()
-    const g1 = screen.getByText('Gate desk 1').closest('.stack')!
-    const g2 = screen.getByText('Gate desk 2').closest('.stack')!
+    const g1 = screen.getByText('Event check-in 1').closest('.stack')!
+    const g2 = screen.getByText('Event check-in 2').closest('.stack')!
     expect(g1.querySelector('.t-sub')!.textContent).toBe('5 · 71%')
     expect(g2.querySelector('.t-sub')!.textContent).toBe('2 · 29%')
   })
@@ -265,14 +263,14 @@ describe('counters from the server', () => {
     setCounters(BUILTIN_COUNTERS.filter((c) => c.code !== 'GATE-2').map((c) => (c.code === 'GATE-1' ? { ...c, label: 'Front gate' } : c)))
     mount()
     expect(screen.getByText('Front gate')).toBeTruthy()
-    expect(screen.queryByText('Gate desk 2')).toBeNull()
+    expect(screen.queryByText('Event check-in 2')).toBeNull()
   })
   it('keeps a retired gate that already has check-ins, so the totals still add up, and drops one nobody used', () => {
     const { parties, events } = scenario()
     load(parties, events)
     setCounters([...BUILTIN_COUNTERS.map((c) => (c.code === 'GATE-2' ? { ...c, active: false } : c)), { code: 'GATE-3', label: 'Old gate', kind: 'gate' as const, active: false }])
     mount()
-    expect(screen.getByText('Gate desk 2')).toBeTruthy()
+    expect(screen.getByText('Event check-in 2')).toBeTruthy()
     expect(screen.queryByText('Old gate')).toBeNull()
   })
 })

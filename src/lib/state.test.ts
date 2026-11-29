@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ev, legacyDinner, MIN, party, resetIds, T0, voidOf } from '../test/fixtures.ts'
-import { liveEvents, partyState } from './state.ts'
+import { ev, MIN, party, resetIds, T0, voidOf } from '../test/fixtures.ts'
+import { eventKinds, liveEvents, partyState, registeredKinds, splitHeads } from './state.ts'
 
 beforeEach(resetIds)
 
@@ -8,19 +8,32 @@ describe('partyState', () => {
   it('is not entered with no events, and expects the party size', () => {
     const p = party({ spouse: 'yes', children: 2 })
     const s = partyState(p, [])
-    expect(s).toMatchObject({ entered: false, enteredAt: null, headcount: null, entitled: 4, duplicateEntry: false, needsReview: false })
+    expect(s).toMatchObject({ entered: false, enteredAt: null, headcount: null, entitled: 4, needsReview: false })
+    expect(s.registered).toEqual({ alumnus: 1, spouse: 1, kids: 2 })
   })
-  it('takes the earliest check-in, with its headcount, gate and volunteer', () => {
-    const p = party({ children: 3 })
-    const late = ev(p.id, 'entry', 4, T0 + 10 * MIN, { counter: 'GATE-2', actorName: 'Asha' })
-    const early = ev(p.id, 'entry', 2, T0, { counter: 'GATE-1', actorName: 'Ravi' })
+  it('adds up scans that came in parts, by kind, and keeps the first one for time, gate and volunteer', () => {
+    const p = party({ spouse: 'yes', children: 3 })
+    const late = ev(p.id, 'entry', 2, T0 + 10 * MIN, { counter: 'GATE-2', actorName: 'Asha', alumnus: 0, spouse: 1, kids: 1 })
+    const early = ev(p.id, 'entry', 2, T0, { counter: 'GATE-1', actorName: 'Ravi', alumnus: 1, spouse: 0, kids: 1 })
     const s = partyState(p, [late, early])
-    expect(s).toMatchObject({ entered: true, enteredAt: T0, headcount: 2, enteredCounter: 'GATE-1', enteredBy: 'Ravi', duplicateEntry: true })
+    expect(s).toMatchObject({ entered: true, enteredAt: T0, headcount: 4, enteredCounter: 'GATE-1', enteredBy: 'Ravi' })
+    expect(s.stages.entry).toMatchObject({ alumnus: 1, spouse: 1, kids: 2, heads: 4, byCounter: { 'GATE-1': 2, 'GATE-2': 2 } })
+  })
+  it('keeps a total for each stage', () => {
+    const p = party({ spouse: 'yes', children: 1 })
+    const sec = ev(p.id, 'security', 3, T0, { alumnus: 1, spouse: 1, kids: 1 })
+    const ent = ev(p.id, 'entry', 2, T0 + MIN, { alumnus: 1, spouse: 0, kids: 1 })
+    const din = ev(p.id, 'dinner', 1, T0 + 2 * MIN, { alumnus: 1, spouse: 0, kids: 0 })
+    const s = partyState(p, [sec, ent, din])
+    expect(s.stages.security.heads).toBe(3)
+    expect(s.stages.entry.heads).toBe(2)
+    expect(s.stages.dinner).toMatchObject({ alumnus: 1, spouse: 0, kids: 0 })
+    expect(s.headcount).toBe(2)
   })
   it('breaks a tie on the same time by which scan the server saw first', () => {
-    const p = party()
-    const a = ev(p.id, 'entry', 1, T0, { receivedAt: T0 + 5, counter: 'GATE-2' })
-    const b = ev(p.id, 'entry', 1, T0, { receivedAt: T0 + 1, counter: 'GATE-1' })
+    const p = party({ children: 1 })
+    const a = ev(p.id, 'entry', 1, T0, { receivedAt: T0 + 5, counter: 'GATE-2', alumnus: 1, spouse: 0, kids: 0 })
+    const b = ev(p.id, 'entry', 1, T0, { receivedAt: T0 + 1, counter: 'GATE-1', alumnus: 0, spouse: 0, kids: 1 })
     expect(partyState(p, [a, b]).enteredCounter).toBe('GATE-1')
   })
   it('forgets an undone check-in', () => {
@@ -30,13 +43,36 @@ describe('partyState', () => {
   })
   it('flags a possible duplicate for review, and nothing else', () => {
     expect(partyState(party({ possibleDuplicateOf: 'x' }), []).needsReview).toBe(true)
-    const p = party()
-    expect(partyState(p, [ev(p.id, 'entry', 1, T0), ev(p.id, 'entry', 1, T0 + MIN)]).needsReview).toBe(false)
+    const p = party({ children: 1 })
+    expect(partyState(p, [ev(p.id, 'entry', 1, T0), ev(p.id, 'entry', 1, T0 + MIN, { alumnus: 0, spouse: 0, kids: 1 })]).needsReview).toBe(false)
   })
-  it('ignores dinner scans left by the earlier version of the app', () => {
+})
+
+describe('liveEvents', () => {
+  it('lists passes that were not undone, for one stage or all of them', () => {
     const p = party()
-    const s = partyState(p, [legacyDinner(p.id, 2, T0)])
-    expect(s.entered).toBe(false)
-    expect(liveEvents([legacyDinner(p.id, 2, T0)])).toEqual([])
+    const a = ev(p.id, 'security', 1, T0)
+    const b = ev(p.id, 'entry', 1, T0 + MIN)
+    const c = ev(p.id, 'dinner', 1, T0 + 2 * MIN)
+    expect(liveEvents([a, b, c]).length).toBe(3)
+    expect(liveEvents([a, b, c], 'entry')).toEqual([b])
+    expect(liveEvents([a, b, c, voidOf(b, T0 + 3 * MIN)], 'entry')).toEqual([])
+  })
+})
+
+describe('who came', () => {
+  it('registers the alumnus, one spouse for yes or maybe, the kids, and what an admin added', () => {
+    expect(registeredKinds(party({ spouse: 'maybe', children: 2 }))).toEqual({ alumnus: 1, spouse: 1, kids: 2 })
+    expect(registeredKinds(party({ spouse: 'no', children: 0, extraSpouse: 1, extraKids: 2 }))).toEqual({ alumnus: 1, spouse: 1, kids: 2 })
+  })
+  it('splits a bare head count alumnus first, then spouse, then kids', () => {
+    expect(splitHeads(1, { alumnus: 1, spouse: 1, kids: 2 })).toEqual({ alumnus: 1, spouse: 0, kids: 0 })
+    expect(splitHeads(3, { alumnus: 1, spouse: 1, kids: 2 })).toEqual({ alumnus: 1, spouse: 1, kids: 1 })
+    expect(splitHeads(2, { alumnus: 1, spouse: 0, kids: 2 })).toEqual({ alumnus: 1, spouse: 0, kids: 1 })
+  })
+  it('reads a row saved before migration 14 from its head count', () => {
+    const p = party({ spouse: 'yes', children: 2 })
+    expect(eventKinds(ev(p.id, 'entry', 3, T0), p)).toEqual({ alumnus: 1, spouse: 1, kids: 1 })
+    expect(eventKinds(ev(p.id, 'entry', 1, T0, { alumnus: 0, spouse: 0, kids: 1 }), p)).toEqual({ alumnus: 0, spouse: 0, kids: 1 })
   })
 })

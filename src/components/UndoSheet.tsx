@@ -11,6 +11,7 @@ export function UndoSheet({ event, who, detail, onClose, onUndone }: { event: Sc
   const [reason, setReason] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const title = 'Checked in ' + event.qty + ' · ' + who
 
   const confirm = async () => {
@@ -19,6 +20,8 @@ export function UndoSheet({ event, who, detail, onClose, onUndone }: { event: Sc
     try {
       await voidEvent(event, note.trim() ? reason + ': ' + note.trim() : reason)
       onUndone()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t undo')
     } finally {
       setBusy(false)
     }
@@ -45,6 +48,7 @@ export function UndoSheet({ event, who, detail, onClose, onUndone }: { event: Sc
           <input style={{ textAlign: 'left' }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note for staff" maxLength={140} aria-label="Note" />
         </label>
       </Group>
+      {error && <div className="err-msg"><Icon name="alert" size="s" />{error}</div>}
       <div className="px">
         <Btn kind="destructive" icon="undo" disabled={!reason || busy} onClick={confirm}>
           Undo check-in

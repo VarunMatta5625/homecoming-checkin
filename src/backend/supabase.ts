@@ -46,6 +46,8 @@ const toParty = (r: Row): Party => ({
   mobileLast4: r.mobile_last4 ?? '',
   spouse: r.spouse,
   children: r.children,
+  extraSpouse: r.extra_spouse ?? 0,
+  extraKids: r.extra_kids ?? 0,
   partySize: r.party_size,
   parking: r.parking,
   possibleDuplicateOf: r.possible_duplicate_of,
@@ -59,6 +61,9 @@ const toEvent = (r: Row): ScanEvent => ({
   checkpoint: r.checkpoint,
   action: r.action,
   qty: r.qty,
+  alumnus: r.alumnus ?? undefined,
+  spouse: r.spouse ?? undefined,
+  kids: r.kids ?? undefined,
   voidsEventId: r.voids_event_id,
   reason: r.reason,
   overrideReason: r.override_reason,
@@ -97,8 +102,7 @@ async function fetchPages(from: Cursors, onPage?: (parties: number) => void): Pr
     if (error) fail(error)
     const d = data as { parties: Row[]; events: Row[]; party_cursor: number; event_cursor: number; more: boolean }
     parties.push(...d.parties.map(toParty))
-    // The shared database may still hold dinner scans from the earlier version of the app. This app only knows entry.
-    events.push(...d.events.filter((r) => r.checkpoint === 'entry').map(toEvent))
+    events.push(...d.events.map(toEvent))
     cur.party = d.party_cursor
     cur.event = d.event_cursor
     onPage?.(parties.length)
@@ -173,6 +177,16 @@ export const supabaseBackend: Backend = {
     return (data as Row[]).map(toCounter)
   },
 
+  async getSettings() {
+    const { data, error } = await sb().rpc('get_settings')
+    if (error) migrationFail(error, 14, 'read the campus settings')
+    const r = data as Row
+    return {
+      code: r.campusCode, name: r.campusName, eventName: r.eventName, eventDate: r.eventDate ?? null, venue: r.venue ?? null,
+      securityStep: r.securityStep === true, minBatchYear: r.minBatchYear, maxBatchYear: r.maxBatchYear, schools: r.schools,
+    }
+  },
+
   async ping() {
     if (!navigator.onLine) return false
     try {
@@ -235,9 +249,14 @@ export const supabaseBackend: Backend = {
     return c?.mobile ? ({ mobile: c.mobile, email: c.email } satisfies PartyContact) : null
   },
 
-  async setGateCount(count) {
-    const { data, error } = await sb().rpc('admin_set_gate_count', { p_count: count })
-    if (error) migrationFail(error, 12, 'change the number of gate desks')
+  async raiseParty(partyId, addSpouse, addKids, reason) {
+    const { error } = await sb().rpc('admin_raise_party', { p_party_id: partyId, p_add_spouse: addSpouse, p_add_kids: addKids, p_reason: reason })
+    if (error) migrationFail(error, 14, 'add people to a party')
+  },
+
+  async setCounterCount(kind, count) {
+    const { data, error } = await sb().rpc('admin_set_counter_count', { p_kind: kind, p_count: count })
+    if (error) migrationFail(error, 14, 'change the number of counters')
     return (data as Row[]).map(toCounter)
   },
 

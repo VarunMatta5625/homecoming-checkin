@@ -1,6 +1,7 @@
 import { backend } from '../backend/index.ts'
 import { APP_VERSION } from './config.ts'
 import { db, finishWipe } from './db.ts'
+import { setCampus } from './campus.ts'
 import { setCounters } from './counters.ts'
 import { prefs } from './prefs.ts'
 import { createStore } from './store.ts'
@@ -109,11 +110,25 @@ async function refreshCounters() {
   }
 }
 
+let campusAt = 0
+/** The campus settings change once or twice before the event; every ten minutes is plenty. The saved copy covers until then. */
+async function refreshCampus() {
+  const p = prefs.get()
+  if (!backend.getSettings || !p.session || p.wipePending || Date.now() - campusAt < COUNTERS_EVERY_MS) return
+  campusAt = Date.now()
+  try {
+    setCampus(await backend.getSettings())
+  } catch {
+    campusAt = 0
+  }
+}
+
 async function syncCycle() {
   await flush()
   await pull()
   void heartbeat()
   void refreshCounters()
+  void refreshCampus()
 }
 
 /** Retry items the server rejected earlier. */

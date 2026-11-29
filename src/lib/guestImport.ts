@@ -1,4 +1,5 @@
-import { MAX_BATCH_YEAR, MAX_CHILDREN, MIN_BATCH_YEAR, SCHOOLS, schoolShort } from './config.ts'
+import { getCampus } from './campus.ts'
+import { MAX_CHILDREN, schoolShort } from './config.ts'
 
 /** One guest, in the shape admin_import_guests takes. */
 export interface GuestRow {
@@ -25,7 +26,10 @@ export interface Field {
   example: string
 }
 
-export const FIELDS: Field[] = [
+/** The template's columns. The batch years and schools are this campus's. */
+export const fields = (): Field[] => {
+  const { minBatchYear: MIN_BATCH_YEAR, maxBatchYear: MAX_BATCH_YEAR, schools: SCHOOLS } = getCampus()
+  return [
   { header: 'Name', required: true, allowed: 'The alumnus’s full name, at least 2 letters.', example: 'Ravi Kumar' },
   { header: 'Batch year', required: true, allowed: 'A 4-digit year from ' + MIN_BATCH_YEAR + ' to ' + MAX_BATCH_YEAR + '.', example: '2008' },
   { header: 'Mobile', required: true, allowed: '10 digits. "+91" in front is fine. Set the column to Text first so Excel keeps every digit.', example: '9876543210' },
@@ -37,7 +41,8 @@ export const FIELDS: Field[] = [
   { header: 'Children', required: false, allowed: 'A whole number from 0 to ' + MAX_CHILDREN + '. Blank means 0.', example: '2' },
   { header: 'Parking', required: false, allowed: 'None, 2-wheeler or 4-wheeler. Blank means None.', example: '4-wheeler' },
   { header: 'Accommodation', required: false, allowed: 'Yes, No or Maybe, or blank.', example: 'No' },
-]
+  ]
+}
 
 export const MAX_ROWS = 10000
 export const MAX_FILE_BYTES = 5_000_000
@@ -47,7 +52,7 @@ const BOM = String.fromCharCode(0xfeff)
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 /** The template: headings only. */
-export const templateCsv = () => BOM + FIELDS.map((f) => f.header).join(',') + '\r\n'
+export const templateCsv = () => BOM + fields().map((f) => f.header).join(',') + '\r\n'
 
 // ---------- CSV ----------
 
@@ -146,6 +151,8 @@ function mobileProblem(raw: string): { digits: string } | { error: string } {
 
 /** Checks the whole file the way the server will, so every problem is shown before anything is sent. */
 export function checkGuestFile(text: string): FileReport {
+  const { minBatchYear: MIN_BATCH_YEAR, maxBatchYear: MAX_BATCH_YEAR, schools: SCHOOLS } = getCampus()
+  const FIELDS = fields()
   const table = parseCsv(text)
   const head = table[0] ?? []
   const fileErrors: string[] = []

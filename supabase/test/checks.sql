@@ -17,10 +17,15 @@ end $$;
 create function _ev(pid uuid, cp text, qty int, who uuid, dev uuid, ago_s int default 0, extra jsonb default '{}') returns jsonb language sql as $$
   select jsonb_build_object('id', gen_random_uuid(), 'type', 'event', 'payload', jsonb_build_object(
     'id', gen_random_uuid(), 'partyId', pid, 'checkpoint', cp, 'action', 'pass', 'qty', qty, 'method', 'qr',
-    'counter', case cp when 'entry' then 'GATE-1' else 'DINNER-1' end, 'deviceId', dev,
+    'counter', case cp when 'security' then 'SEC-1' when 'entry' then 'GATE-1' else 'DINNER-1' end, 'deviceId', dev,
     'clientAt', ((extract(epoch from now()) - ago_s) * 1000)::bigint) || extra) $$;
 
-grant execute on function _as(text), _back(), _try(text), _ok(boolean, text), _ev(uuid, text, int, uuid, uuid, int, jsonb) to authenticated;
+-- Same, with who came spelled out: alumnus (0/1), spouse, kids.
+create function _evc(pid uuid, cp text, a int, s int, k int, who uuid, dev uuid, ago_s int default 0, extra jsonb default '{}') returns jsonb language sql as $$
+  select _ev(pid, cp, a + s + k, who, dev, ago_s, jsonb_build_object('alumnus', a, 'spouse', s, 'kids', k) || extra) $$;
+
+grant execute on function _as(text), _back(), _try(text), _ok(boolean, text), _ev(uuid, text, int, uuid, uuid, int, jsonb),
+  _evc(uuid, text, int, int, int, uuid, uuid, int, jsonb) to authenticated;
 
 do $t$
 declare
@@ -33,6 +38,7 @@ begin
   select id into pa from parties order by lead_name, id limit 1 offset 0;
   select id into pb from parties order by lead_name, id limit 1 offset 1;
   select id into pc from parties order by lead_name, id limit 1 offset 2;
+  update parties set spouse = 'yes', children = 3 where id in (pa, pb, pc);   -- room for every test below
 
   -- Unlisted account: nothing at all
   perform _as('unlisted@homecoming.test');
@@ -70,7 +76,7 @@ begin
 
   -- push_batch: accepted, then replay creates no duplicates
   perform _as('volunteer1@homecoming.test');
-  it := jsonb_build_array(_ev(pa, 'entry', 2, null, d1), _ev(pa, 'entry', 1, null, d1));
+  it := jsonb_build_array(_evc(pa, 'entry', 1, 1, 0, null, d1), _evc(pa, 'entry', 0, 0, 1, null, d1));
   r := push_batch(it);
   perform _ok(r->0->>'status' = 'accepted' and r->1->>'status' = 'accepted', 'push_batch accepts new items');
   r := push_batch(it);
@@ -78,16 +84,22 @@ begin
   perform _back();
   perform _ok((select count(*) from scan_events where party_id = pa) = 2, 'replay created no duplicate events');
 
-  -- Two devices check in the same party: the earliest counts and the repeat is flagged
-  perform _as('volunteer1@homecoming.test'); perform push_batch(jsonb_build_array(_ev(pb, 'entry', 1, null, d1))); perform _back();
-  perform _as('volunteer2@homecoming.test'); perform push_batch(jsonb_build_array(_ev(pb, 'entry', 1, null, d2))); perform _back();
-  perform _ok((select duplicate_entry from party_state where party_id = pb), 'a second check-in of the same party is flagged as a repeat');
-  perform _ok((select entered from party_state where party_id = pb), 'the party counts as checked in');
+  -- Two devices check in the same party: the parts add up, and the same person cannot be counted twice
+  perform _as('volunteer1@homecoming.test'); perform push_batch(jsonb_build_array(_evc(pb, 'entry', 1, 0, 0, null, d1))); perform _back();
+  perform _as('volunteer2@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(pb, 'entry', 1, 0, 0, null, d2)));
+  perform _ok(r->0->>'status' = 'rejected' and r->0->>'reason' like '%alumnus is already counted%', 'the alumnus cannot be checked in twice');
+  r := push_batch(jsonb_build_array(_evc(pb, 'entry', 0, 1, 2, null, d2)));
+  perform _ok(r->0->>'status' = 'accepted', 'the rest of the party can come in later, from another phone');
+  perform _back();
+  perform _ok((select entered and headcount = 4 and entry_alumnus = 1 and entry_spouse = 1 and entry_kids = 2 from party_state where party_id = pb), 'parts add up per kind and the party counts as checked in');
 
-  -- Only check-ins are recorded
-  perform _as('volunteer1@homecoming.test'); r := push_batch(jsonb_build_array(_ev(pc, 'dinner', 1, null, d1))); perform _back();
-  perform _ok(r->0->>'status' = 'rejected' and r->0->>'reason' like '%Only check-ins%', 'a dinner scan is refused: only check-ins are recorded');
-  perform _ok((select not entered from party_state where party_id = pc), 'a refused dinner scan checks nobody in');
+  -- Dinner is a check-in into the dinner arena, behind the event check-in
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(pc, 'dinner', 1, 0, 0, null, d1)));
+  perform _ok(r->0->>'status' = 'rejected' and r->0->>'reason' like '%not been through Event check-in%', 'dinner is refused before the event check-in');
+  perform _back();
+  perform _ok((select not entered and dinner_alumnus = 0 from party_state where party_id = pc), 'a refused dinner scan counts for nobody');
 
   -- Undo rules
   perform _as('volunteer1@homecoming.test');
@@ -120,7 +132,7 @@ begin
 
   -- A void must target a plain scan of the same guest
   perform _as('volunteer1@homecoming.test');
-  ev := _ev(pa, 'entry', 1, null, d1);
+  ev := _evc(pa, 'entry', 0, 0, 1, null, d1);
   perform push_batch(jsonb_build_array(ev));
   r := push_batch(jsonb_build_array(_ev(pb, 'entry', 0, null, d1, 0, jsonb_build_object('action','void','voidsEventId', ev->'payload'->>'id', 'reason', 'wrong guest'))));
   perform _ok(r->0->>'status' = 'rejected' and r->0->>'reason' like '%another guest%', 'a void cannot point at another guest''s scan');
@@ -146,7 +158,9 @@ begin
   -- Staff powers and audit
   perform _as('staff@homecoming.test');
   perform _ok(get_party_contact(pa)->>'mobile' like '+91%', 'staff can read a contact');
-  perform update_party(pa, '{"children": 3}', 'Guest corrected headcount');
+  perform update_party(pa, '{"notes": "Corrected note"}', 'Guest corrected headcount');
+  perform _ok(_try('select update_party(''' || pa || ''', ''{"children": 5}'', ''Guest corrected headcount'')') like '%only be raised by an admin%', 'staff cannot raise the registered party through update_party');
+  perform _ok(_try('select update_party(''' || pa || ''', ''{"spouse": "yes"}'', ''x'')') like '%only be raised by an admin%', 'staff cannot change the spouse through update_party');
   perform _ok(_try('select update_party(''' || pa || ''', ''{}'', '''')') is not null, 'update_party needs a reason');
   perform _back();
   perform _ok((select count(*) from audit_log where action = 'read' and table_name = 'party_contacts') = 1, 'contact read is audited');
@@ -169,11 +183,11 @@ begin
     select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
-      and p.proname not in ('_as', '_back', '_try', '_ok', '_ev')), 'anon can execute no function in the public schema');
+      and p.proname not in ('_as', '_back', '_try', '_ok', '_ev', '_evc')), 'anon can execute no function in the public schema');
   perform _ok((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
-      and p.proname not in ('_as', '_back', '_try', '_ok', '_ev')) = 21, 'signed-in users can execute exactly the 21 functions the app needs');
+      and p.proname not in ('_as', '_back', '_try', '_ok', '_ev', '_evc')) = 24, 'signed-in users can execute exactly the 24 functions the app needs');
 
   -- Sign-up hook: only listed emails may create an account, and only Supabase Auth may run the hook
   execute 'set local role supabase_auth_admin';
@@ -344,27 +358,15 @@ begin
   raise notice 'MIGRATION 8 CHECKS PASSED';
 end $t$;
 
--- Check-in only (migration 9)
+-- Migration 9 is superseded by 14: dinner is back, and the shape of party_state has changed
 do $t$
-declare r jsonb; pa uuid; pz uuid; d1 uuid := gen_random_uuid(); ps text;
+declare ps text;
 begin
-  select id into pa from parties where deleted_at is null order by lead_name limit 1;
-  select id into pz from parties where deleted_at is null and not exists (select 1 from scan_events e where e.party_id = parties.id) limit 1;
   select string_agg(column_name, ',' order by ordinal_position) into ps from information_schema.columns where table_name = 'party_state';
-  perform _ok(ps = 'party_id,entitled,entered,entered_at,headcount,duplicate_entry,possible_duplicate', 'party_state has no dinner columns');
-  perform _ok((select count(*) from counters where kind = 'dinner' and active) = 0 and (select count(*) from counters where kind = 'dinner') = 10, 'dinner counters are off but their rows stay');
-  perform _as('volunteer1@homecoming.test');
-  r := push_batch(jsonb_build_array(_ev(pa, 'dinner', 0, null, d1, 0, '{"action":"void","voidsEventId":"00000000-0000-0000-0000-000000000000","reason":"x"}')));
-  perform _back();
-  perform _ok(r->0->>'status' = 'rejected' and r->0->>'reason' like '%Only check-ins%', 'a dinner-type void is refused too');
-  -- A dinner scan already in the log (written before this migration) does not check anyone in
-  set local session_replication_role = replica;
-  insert into scan_events (id, party_id, checkpoint, action, qty, method, actor_id, counter, device_id, client_at)
-  values (gen_random_uuid(), pz, 'dinner', 'pass', 3, 'qr', (select id from staff_users where email = 'volunteer1@homecoming.test'), 'DINNER-1', d1, now());
-  set local session_replication_role = origin;
-  perform _ok((select count(*) from scan_events where checkpoint = 'dinner') >= 1, 'an old dinner scan is kept in the log');
-  perform _ok(pz is not null and not (select entered from party_state where party_id = pz), 'an old dinner scan does not count as a check-in');
-  raise notice 'MIGRATION 9 CHECKS PASSED';
+  perform _ok(ps = 'party_id,entitled,entered,entered_at,headcount,possible_duplicate,security_alumnus,security_spouse,security_kids,entry_alumnus,entry_spouse,entry_kids,dinner_alumnus,dinner_spouse,dinner_kids', 'party_state carries entry totals and per-stage totals by kind');
+  perform _ok((select count(*) from counters where kind = 'dinner' and active) = 10, 'dinner counters are on again');
+  perform _ok((select count(*) from counters where kind = 'security') = 2 and (select label from checkpoints where code = 'entry') = 'Event check-in', 'security counters exist and the entry stage is called Event check-in');
+  raise notice 'MIGRATION 9 SUPERSEDED CHECKS PASSED';
 end $t$;
 
 -- Flush (migration 10)
@@ -374,6 +376,7 @@ begin
   update staff_users set role = 'admin', active = true where email = 'admin@homecoming.test';
   select id into p1 from parties where source = 'booked' and deleted_at is null order by pass_code limit 1 offset 0;
   select id into p2 from parties where source = 'booked' and deleted_at is null order by pass_code limit 1 offset 1;
+  update parties set spouse = 'yes', children = 3 where id in (p1, p2);   -- room for the head counts below
   perform _as('volunteer1@homecoming.test');
   perform push_batch(jsonb_build_array(
     _ev(p1, 'entry', 2, null, d1), _ev(p2, 'entry', 3, null, d1),
@@ -532,7 +535,7 @@ begin
   perform _ok(_try('select admin_set_gate_count(0)') like '%1 to 20%' and _try('select admin_set_gate_count(21)') like '%1 to 20%', 'the gate count must be 1 to 20');
   r := admin_set_gate_count(4);
   perform _ok((select count(*) from counters where kind = 'gate' and active) = 4 and (select count(*) from counters where kind = 'gate') = 4, 'a higher gate count adds the missing desks');
-  perform _ok(jsonb_array_length(r) = 4 and r->0->>'label' = 'Gate desk 1', 'the new list is returned');
+  perform _ok(jsonb_array_length(r) = 4 and r->0->>'label' = 'Event check-in 1', 'the new list is returned');
   r := admin_set_gate_count(1);
   perform _ok((select count(*) from counters where kind = 'gate' and active) = 1 and (select count(*) from counters where kind = 'gate') = 4, 'a lower gate count switches desks off and keeps their rows');
   perform _ok((select count(*) from counters where kind = 'dinner') = 10, 'dinner counters are not touched');
@@ -616,4 +619,172 @@ begin
   perform _ok(exists (select 1 from jsonb_array_elements(r->'entries') x where x->>'kind' = 'flush' and (x->'extra'->>'voided')::int >= 1) and not exists (select 1 from jsonb_array_elements(r->'entries') x where x->>'kind' in ('undo', 'reset')), 'a flush is one line, not one line per guest');
   perform _back();
   raise notice 'MIGRATION 13 CHECKS PASSED';
+end $t$;
+
+-- Stages, who came, caps and the admin raise (migration 14)
+do $t$
+declare
+  p1 uuid := gen_random_uuid(); p2 uuid := gen_random_uuid(); p3 uuid := gen_random_uuid();
+  d1 uuid := gen_random_uuid(); r jsonb; e1 jsonb; e2 jsonb; s jsonb;
+begin
+  update staff_users set role = 'admin' where email = 'admin@homecoming.test';
+  insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children) values
+    (p1, 'GH26-C14A', 'tok-c14a', 'Cap One', 2000, 'yes', 2),
+    (p2, 'GH26-C14B', 'tok-c14b', 'Cap Two', 2001, 'maybe', 1),
+    (p3, 'GH26-C14C', 'tok-c14c', 'Cap Three', 2002, 'no', 0);
+
+  -- Settings
+  perform _as('volunteer1@homecoming.test'); s := get_settings(); perform _back();
+  perform _ok(s->>'campusCode' = 'VSKP' and (s->>'securityStep')::boolean = false and jsonb_array_length(s->'schools') = 7, 'get_settings gives the campus, its stages and its schools');
+
+  -- Security off (VSKP, HYD): event check-in is the first stage and is capped by the registered party
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(p1, 'security', 1, 0, 0, null, d1)));
+  perform _ok(r->0->>'reason' like '%no security stage%', 'a campus without security refuses security scans');
+  r := push_batch(jsonb_build_array(_evc(p1, 'entry', 1, 1, 1, null, d1)));
+  perform _ok(r->0->>'status' = 'accepted', 'a party can come in with only some of its kids');
+  r := push_batch(jsonb_build_array(_evc(p1, 'entry', 1, 0, 0, null, d1)));
+  perform _ok(r->0->>'reason' like '%alumnus is already counted%', 'the alumnus cannot be counted twice');
+  r := push_batch(jsonb_build_array(_evc(p1, 'entry', 0, 1, 0, null, d1)));
+  perform _ok(r->0->>'reason' like 'Only 1 spouse on this pass%', 'more spouses than registered are refused, with the admin route named');
+  r := push_batch(jsonb_build_array(_evc(p1, 'entry', 0, 0, 2, null, d1)));
+  perform _ok(r->0->>'reason' like 'Only 2 kids on this pass%', 'more kids than registered are refused');
+  r := push_batch(jsonb_build_array(_evc(p1, 'entry', 0, 0, 1, null, d1)));
+  perform _ok(r->0->>'status' = 'accepted', 'the other kid can come later');
+  r := push_batch(jsonb_build_array(_evc(p1, 'entry', 0, 0, 0, null, d1)));
+  perform _ok(r->0->>'reason' like '%Nobody%', 'a check-in of nobody is refused');
+  r := push_batch(jsonb_build_array(_evc(p1, 'entry', 2, 0, 0, null, d1)));
+  perform _ok(r->0->>'reason' like '%Invalid%', 'two alumni in one scan is refused');
+  perform _back();
+  perform _ok((select entered and headcount = 4 and entry_alumnus = 1 and entry_spouse = 1 and entry_kids = 2 and entitled = 4 from party_state where party_id = p1), 'party_state adds the parts per kind');
+  perform _ok((select bool_and(qty = n_alumnus + n_spouse + n_kids) from scan_events where party_id = p1), 'every scan''s total equals its parts');
+
+  -- Dinner sits behind the event check-in, per kind
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(p2, 'dinner', 1, 0, 0, null, d1)));
+  perform _ok(r->0->>'reason' like '%not been through Event check-in%', 'no dinner before the event check-in');
+  perform push_batch(jsonb_build_array(_evc(p2, 'entry', 1, 0, 0, null, d1)));
+  r := push_batch(jsonb_build_array(_evc(p2, 'dinner', 1, 1, 0, null, d1)));
+  perform _ok(r->0->>'reason' like 'Only 0 spouse through Event check-in%', 'dinner cannot count a spouse the event check-in has not');
+  r := push_batch(jsonb_build_array(_evc(p2, 'dinner', 1, 0, 0, null, d1)));
+  perform _ok(r->0->>'status' = 'accepted', 'dinner takes the alumnus who came in');
+  perform push_batch(jsonb_build_array(_evc(p2, 'entry', 0, 1, 1, null, d1)));
+  r := push_batch(jsonb_build_array(_evc(p2, 'dinner', 0, 1, 0, null, d1)));
+  perform _ok(r->0->>'status' = 'accepted', 'a spouse who came in later can go to dinner');
+  perform _back();
+  perform _ok((select dinner_alumnus = 1 and dinner_spouse = 1 and dinner_kids = 0 and entry_kids = 1 from party_state where party_id = p2), 'dinner may hold fewer than the event check-in');
+
+  -- Undo: not while the next stage holds more than would remain
+  perform _as('staff@homecoming.test');
+  e1 := _evc(p3, 'entry', 1, 0, 0, null, d1, 0, '{"method":"staff"}');
+  perform push_batch(jsonb_build_array(e1));
+  e2 := _evc(p3, 'dinner', 1, 0, 0, null, d1, 0, '{"method":"staff"}');
+  perform push_batch(jsonb_build_array(e2));
+  r := push_batch(jsonb_build_array(_ev(p3, 'entry', 0, null, d1, 0, jsonb_build_object('action', 'void', 'voidsEventId', e1->'payload'->>'id', 'reason', 'oops', 'method', 'staff'))));
+  perform _ok(r->0->>'reason' like 'Undo Dinner first%', 'an event check-in cannot be undone while dinner counts it');
+  r := push_batch(jsonb_build_array(_ev(p3, 'dinner', 0, null, d1, 0, jsonb_build_object('action', 'void', 'voidsEventId', e2->'payload'->>'id', 'reason', 'oops', 'method', 'staff'))));
+  perform _ok(r->0->>'status' = 'accepted', 'dinner can be undone');
+  r := push_batch(jsonb_build_array(_ev(p3, 'entry', 0, null, d1, 0, jsonb_build_object('action', 'void', 'voidsEventId', e1->'payload'->>'id', 'reason', 'oops', 'method', 'staff'))));
+  perform _ok(r->0->>'status' = 'accepted', 'then the event check-in can be undone');
+  perform _back();
+  perform _ok((select not entered and dinner_alumnus = 0 from party_state where party_id = p3), 'the party is back to not arrived');
+
+  -- An older phone sends heads only: alumnus, then spouse, then kids
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_ev(p3, 'entry', 2, null, d1)));
+  perform _ok(r->0->>'reason' like 'Only 0 kids%', 'heads-only scans are split alumnus first and held to the same caps');
+  r := push_batch(jsonb_build_array(_ev(p3, 'entry', 1, null, d1)));
+  perform _ok(r->0->>'status' = 'accepted' and (select entry_alumnus = 1 from party_state where party_id = p3), 'a heads-only scan of one is the alumnus');
+  perform _back();
+
+  -- The admin raise: only an admin, with a reason, audited; the registered party grows, nothing else
+  perform _as('staff@homecoming.test');
+  perform _ok(_try('select admin_raise_party(''' || p3 || ''', 1, 0, ''Guest brought family'')') is not null, 'staff cannot raise the registered party');
+  perform _back();
+  perform _as('volunteer1@homecoming.test');
+  perform _ok(_try('select admin_raise_party(''' || p3 || ''', 1, 0, ''Guest brought family'')') is not null, 'a volunteer cannot raise the registered party');
+  perform _back();
+  perform _as('admin@homecoming.test');
+  perform _ok(_try('select admin_raise_party(''' || p3 || ''', 1, 0, '''')') like '%reason%', 'a raise needs a reason');
+  perform _ok(_try('select admin_raise_party(''' || p3 || ''', 0, 0, ''nothing'')') like '%at least one%', 'a raise must add someone');
+  perform admin_raise_party(p3, 1, 2, 'Guest brought family');
+  perform _back();
+  perform _ok((select extra_spouse = 1 and extra_kids = 2 and party_size = 4 and spouse = 'no' and children = 0 from parties where id = p3), 'the raise adds to the registered party and leaves the guest list alone');
+  perform _ok((select reason = 'Guest brought family' from audit_log where table_name = 'parties' and row_id = p3::text and action = 'update' order by id desc limit 1), 'the raise is audited with its reason');
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(p3, 'entry', 0, 1, 2, null, d1)));
+  perform _ok(r->0->>'status' = 'accepted', 'after the raise the extra spouse and kids can come in');
+  perform _back();
+
+  -- Security on (BLR): security -> event check-in -> dinner
+  update event_settings set security_step = true, campus_code = 'BLR', campus_name = 'Bengaluru';
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(p1, 'entry', 0, 0, 0, null, d1)));
+  r := push_batch(jsonb_build_array(_evc(p2, 'security', 1, 1, 0, null, d1)));
+  perform _ok(r->0->>'status' = 'accepted', 'security accepts who is screened');
+  r := push_batch(jsonb_build_array(_evc(p2, 'security', 0, 0, 1, null, d1)));
+  perform _ok(r->0->>'status' = 'accepted', 'screening can also come in parts');
+  r := push_batch(jsonb_build_array(_evc(p2, 'security', 0, 0, 1, null, d1)));
+  perform _ok(r->0->>'reason' like 'Only 1 kids on this pass%', 'security is capped by the registered party');
+  perform _back();
+
+  -- p2 already has event check-in totals from before security was switched on; a fresh party shows the chain
+  insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children) values
+    ('00000000-0000-0000-0000-0000000000c1', 'GH26-C14D', 'tok-c14d', 'Chain Four', 2003, 'yes', 2);
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc('00000000-0000-0000-0000-0000000000c1', 'entry', 1, 0, 0, null, d1)));
+  perform _ok(r->0->>'reason' like '%not been through Security%', 'at a campus with security, event check-in needs security first');
+  perform push_batch(jsonb_build_array(_evc('00000000-0000-0000-0000-0000000000c1', 'security', 1, 0, 1, null, d1)));
+  r := push_batch(jsonb_build_array(_evc('00000000-0000-0000-0000-0000000000c1', 'entry', 1, 1, 0, null, d1)));
+  perform _ok(r->0->>'reason' like 'Only 0 spouse through Security%', 'event check-in cannot count a spouse security has not');
+  r := push_batch(jsonb_build_array(_evc('00000000-0000-0000-0000-0000000000c1', 'entry', 1, 0, 1, null, d1)));
+  perform _ok(r->0->>'status' = 'accepted', 'event check-in takes who security cleared');
+  perform _back();
+  perform _as('staff@homecoming.test');
+  r := push_batch(jsonb_build_array(_ev('00000000-0000-0000-0000-0000000000c1', 'security', 0, null, d1, 0, jsonb_build_object('action', 'void', 'voidsEventId',
+         (select id from scan_events where party_id = '00000000-0000-0000-0000-0000000000c1' and checkpoint = 'security' limit 1), 'reason', 'oops', 'method', 'staff'))));
+  perform _ok(r->0->>'reason' like 'Undo Event check-in first%', 'security cannot be undone while the event check-in counts it');
+  perform _back();
+
+  -- A flush clears every stage
+  perform _as('admin@homecoming.test');
+  perform admin_flush_checkins('rehearsal over', false);
+  perform _back();
+  perform _ok((select count(*) from party_state where entered or security_alumnus + security_spouse + security_kids + dinner_alumnus + dinner_spouse + dinner_kids > 0) = 0, 'a flush clears security, event check-in and dinner');
+  update event_settings set security_step = false, campus_code = 'VSKP', campus_name = 'Visakhapatnam';
+  raise notice 'MIGRATION 14 CHECKS PASSED';
+end $t$;
+
+-- The dev role (migration 14)
+do $t$
+declare r jsonb;
+begin
+  insert into auth.users (email, email_confirmed_at) values ('dev@homecoming.test', now());
+  insert into staff_users (email, display_name, role, active) values ('dev@homecoming.test', 'Test Dev', 'dev', true);
+  update staff_users set role = 'admin', active = true where email = 'admin@homecoming.test';
+  perform _as('dev@homecoming.test');
+  perform _ok(whoami()->>'role' = 'dev', 'a dev signs in with role dev');
+  perform _ok(has_role('admin') and has_role('staff'), 'a dev can do what an admin can');
+  perform admin_set_user('second.dev@homecoming.test', 'Second Dev', 'dev', true);
+  perform _ok((select role from staff_users where email = 'second.dev@homecoming.test') = 'dev', 'a dev can add a dev');
+  perform _back();
+  perform _as('admin@homecoming.test');
+  perform _ok(_try('select admin_set_user(''third.dev@homecoming.test'', ''X'', ''dev'', true)') like '%Only a dev%', 'an admin cannot add a dev');
+  perform _ok(_try('select admin_set_user(''dev@homecoming.test'', ''Test Dev'', ''volunteer'', true)') like '%Only a dev%', 'an admin cannot demote or edit a dev');
+  perform _ok(_try('select admin_set_user(''dev@homecoming.test'', ''Test Dev'', ''dev'', false)') like '%Only a dev%', 'an admin cannot switch a dev off');
+  perform admin_set_user('plain.staff@homecoming.test', 'Plain', 'staff', true);
+  perform _ok((select role from staff_users where email = 'plain.staff@homecoming.test') = 'staff', 'an admin can still add staff');
+  perform _back();
+  update staff_users set active = false where email = 'second.dev@homecoming.test';
+  perform _as('admin@homecoming.test');
+  perform _ok(_try('select admin_delete_user(''second.dev@homecoming.test'')') like '%Only a dev%', 'an admin cannot delete a dev');
+  perform _back();
+  perform _as('dev@homecoming.test');
+  perform _ok((admin_delete_user('second.dev@homecoming.test'))->>'email' = 'second.dev@homecoming.test', 'a dev can delete a dev');
+  perform _back();
+  -- A dev counts as an admin for the last-admin guard
+  update staff_users set active = false where role = 'admin' and email <> 'dev@homecoming.test';
+  perform _ok(true, 'with a dev active, the last admin can be switched off');
+  update staff_users set active = true where email = 'admin@homecoming.test';
+  raise notice 'DEV ROLE CHECKS PASSED';
 end $t$;

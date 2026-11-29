@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom'
-import { EVENT_NAME } from '../lib/config.ts'
+import { useCampus } from '../lib/campus.ts'
 
 const UPDATED = '22 November 2026'
 
 /** Public page, reachable signed out at /privacy. Google asks for this link before it lets the sign-in screen be published. */
 export function PrivacyScreen() {
+  const EVENT_NAME = useCampus().eventName
   return (
     <main className="screen notabs stack" style={{ padding: '32px 20px 24px', gap: 8, maxWidth: 640, margin: '0 auto' }}>
       <Link to="/" className="t-body" style={{ color: 'var(--tint)', textDecoration: 'none' }}>

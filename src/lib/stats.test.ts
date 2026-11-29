@@ -188,12 +188,12 @@ describe('computeStats: party edge cases', () => {
 })
 
 describe('computeStats: scans and corrections', () => {
-  it('uses the earliest entry and ignores a second one', () => {
+  it('adds up a party that came in parts', () => {
     const p = party({ children: 3 })
-    const a = ev(p.id, 'entry', 2, T0)
-    const b = ev(p.id, 'entry', 4, T0 + 10 * MIN, { counter: 'GATE-2' })
+    const a = ev(p.id, 'entry', 2, T0, { alumnus: 1, spouse: 0, kids: 1 })
+    const b = ev(p.id, 'entry', 2, T0 + 10 * MIN, { counter: 'GATE-2', alumnus: 0, spouse: 0, kids: 2 })
     const s = computeStats(rowsOf([p], [a, b]))
-    expect(s.arrived).toBe(2)
+    expect(s.arrived).toBe(4)
   })
   it('drops a voided entry and then counts the party as not arrived', () => {
     const p = party()
@@ -396,12 +396,12 @@ describe('gateRows', () => {
     const evs = [ev(a.id, 'entry', 3, T0, { counter: 'GATE-1' }), ev(b.id, 'entry', 1, T0 + MIN, { counter: 'GATE-1' })]
     expect(gateRows(gates, rowsOf([a, b], evs)).map((g) => [g.code, g.n])).toEqual([['GATE-1', 4], ['GATE-2', 0]])
   })
-  it('counts a party once, at the gate that counts, when it was scanned at two gates', () => {
+  it('counts each part of a party at the gate that scanned it, so the gates add up to arrived', () => {
     const a = party({ children: 2 })
-    const evs = [ev(a.id, 'entry', 3, T0, { counter: 'GATE-1' }), ev(a.id, 'entry', 3, T0 + 5 * MIN, { counter: 'GATE-2' })]
+    const evs = [ev(a.id, 'entry', 2, T0, { counter: 'GATE-1', alumnus: 1, spouse: 0, kids: 1 }), ev(a.id, 'entry', 1, T0 + 5 * MIN, { counter: 'GATE-2', alumnus: 0, spouse: 0, kids: 1 })]
     const rows = rowsOf([a], evs)
     const g = gateRows(gates, rows)
-    expect(g.map((x) => x.n)).toEqual([3, 0])
+    expect(g.map((x) => x.n)).toEqual([2, 1])
     expect(g.reduce((n, x) => n + x.n, 0)).toBe(computeStats(rows).arrived)
   })
   it('drops a gate scan that was undone', () => {

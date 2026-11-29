@@ -111,6 +111,7 @@
 .rhead.ok{background:var(--ok-bg);color:var(--ok-text)}
 .rhead.warn{background:var(--warn-bg);color:var(--warn-text)}
 .rhead.bad{background:var(--bad-bg);color:var(--bad-text)}
+.rhead.deep{background:var(--deep-bg);color:var(--deep-text)}
 .rhead.neutral{background:var(--fill);color:var(--text)}
 .ricon{width:52px;height:52px;border-radius:26px;background:var(--card);display:flex;align-items:center;justify-content:center;flex:none}
 .rlabel{font-size:22px;line-height:28px;font-weight:700}

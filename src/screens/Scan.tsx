@@ -1,3 +1,4 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import QrScanner from 'qr-scanner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -229,16 +230,14 @@ function CodeSheet({ onClose, onFound, onSearch }: { onClose: () => void; onFoun
 
 /** Dev only: no camera on a laptop, so this reaches every result state the same way a scan would. */
 function SimPanel({ onScan }: { onScan: (text: string) => void }) {
-  const [list, setList] = useState<{ label: string; text: string }[]>([])
   const [open, setOpen] = useState(false)
-  useEffect(() => {
-    void (async () => {
-      const ids: [string, string][] = [['g2', 'Sameer · check in'], ['g10', 'Deepa · maybe'], ['g1', 'Priya · already in'], ['', 'Unknown QR']]
-      const out = await Promise.all(ids.map(async ([id, label]) => ({ label, text: id ? qrPayload((await db.parties.get(id))?.qrToken ?? 'x') : label === 'Unknown QR' ? 'https://example.com/pay' : qrPayload('ZZZZZZZZZZZZZZZZZZZZZZ') })))
-      setList(out)
-    })()
+  // Live, so the buttons follow the roster even if it was still downloading or got replaced after this screen opened.
+  const list = useLiveQuery(async () => {
+    const ids: [string, string][] = [['g2', 'Sameer · check in'], ['g10', 'Deepa · maybe'], ['g1', 'Priya · already in']]
+    const out = await Promise.all(ids.map(async ([id, label]) => ({ label, text: qrPayload((await db.parties.get(id))?.qrToken ?? 'x') })))
+    return [...out, { label: 'Unknown QR', text: 'https://example.com/pay' }]
   }, [])
-  if (!list.length) return null
+  if (!list) return null
   return (
     <div className="sim">
       <button type="button" className="t" style={{ textAlign: 'left', height: 32 }} aria-expanded={open} onClick={() => setOpen(!open)}>

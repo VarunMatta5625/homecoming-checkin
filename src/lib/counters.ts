@@ -1,12 +1,16 @@
+import { useMemo } from 'react'
+import { useCampus } from './campus.ts'
 import { BUILTIN_COUNTERS, type Counter } from './config.ts'
+import { prefs } from './prefs.ts'
+import { stagesOf } from './stage.ts'
 import { createStore } from './store.ts'
+import type { Checkpoint } from './types.ts'
 
 /**
- * The gate desks this event uses. The database has a counters table; phones copy it on sync and keep the copy, so the
- * list works offline and before the first sync. Until then, and if the server's list is ever empty, the built-in
- * list (gates 1 and 2) applies. Rows of any other kind (the shared database may still hold dinner counters) are ignored.
+ * The counters of every stage. The database has a counters table; phones copy it on sync and keep the copy, so the
+ * list works offline and before the first sync. Until then, and if the server's list is ever empty, the built-in list applies.
  */
-export const countersStore = createStore<{ list: Counter[] }>({ list: BUILTIN_COUNTERS }, 'gh26.counterList')
+export const countersStore = createStore<{ list: Counter[] }>({ list: BUILTIN_COUNTERS }, 'gh26.counterList2')
 
 export const getCounters = () => countersStore.get().list
 export const useCounters = () => countersStore.use().list
@@ -15,10 +19,36 @@ export const activeCounters = (list: Counter[]) => list.filter((c) => c.active)
 
 export const counterLabel = (code: string) => getCounters().find((c) => c.code === code)?.label ?? code
 
-/** Gates in natural order (Gate desk 2 before Gate desk 10). */
+/** The stage a counter belongs to. The counter kind 'gate' is the Event check-in stage. */
+export const STAGE_OF_KIND: Record<Counter['kind'], Checkpoint> = { security: 'security', gate: 'entry', dinner: 'dinner' }
+export const KIND_OF_STAGE: Record<Checkpoint, Counter['kind']> = { security: 'security', entry: 'gate', dinner: 'dinner' }
+
+export function stageOfCounter(code: string | null | undefined, list: Counter[] = getCounters()): Checkpoint {
+  const kind = list.find((c) => c.code === code)?.kind
+  if (kind) return STAGE_OF_KIND[kind]
+  return code?.startsWith('SEC-') ? 'security' : code?.startsWith('DINNER-') ? 'dinner' : 'entry'
+}
+
+/** The stage this phone works at, from the counter it chose. Falls back to Event check-in. */
+export function useStage(): Checkpoint {
+  const code = prefs.use().counter
+  const list = useCounters()
+  return useMemo(() => stageOfCounter(code, list), [code, list])
+}
+
+/** The counters this campus can use, by stage in running order (Security only where the campus has it). */
+export function useCountersByStage(): { stage: Checkpoint; counters: Counter[] }[] {
+  const list = useCounters()
+  const { securityStep } = useCampus()
+  return useMemo(() => stagesOf(securityStep).map((stage) => ({ stage, counters: list.filter((c) => KIND_OF_STAGE[stage] === c.kind) })), [list, securityStep])
+}
+
+const KINDS = new Set<string>(['security', 'gate', 'dinner'])
+
+/** Counters in natural order (Event check-in 2 before Event check-in 10), grouped by kind. */
 function tidy(raw: Counter[]): Counter[] {
   return raw
-    .filter((c) => c && typeof c.code === 'string' && c.code && typeof c.label === 'string' && c.kind === 'gate')
+    .filter((c) => c && typeof c.code === 'string' && c.code && typeof c.label === 'string' && KINDS.has(c.kind))
     .map((c) => ({ code: c.code, label: c.label, kind: c.kind, active: c.active !== false }))
     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
 }

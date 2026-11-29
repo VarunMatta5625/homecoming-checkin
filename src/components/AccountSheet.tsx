@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { APP_VERSION, DEMO } from '../lib/config.ts'
-import { activeCounters, counterLabel, useCounters } from '../lib/counters.ts'
+import { setCampus, useCampus, getCampus } from '../lib/campus.ts'
+import { activeCounters, counterLabel, useCountersByStage } from '../lib/counters.ts'
+import { STAGE_LABEL } from '../lib/stage.ts'
 import { resetDemoData, signOutAndWipe } from '../lib/actions.ts'
 import { applyCounter } from '../lib/counter.ts'
 import { ago, fmtTime, initials, roleLabel } from '../lib/format.ts'
@@ -15,7 +17,7 @@ import { Alert, Btn, Chip, Group, Icon, Seg, Sheet, Switch } from './ui.tsx'
 
 export function CounterPicker({ initial, onDone, onClose }: { initial: string | null; onDone: (code: string) => void; onClose: () => void }) {
   const [code, setCode] = useState(initial)
-  const counters = useCounters()
+  const groups = useCountersByStage()
   return (
     <Sheet
       title="Choose counter"
@@ -32,17 +34,19 @@ export function CounterPicker({ initial, onDone, onClose }: { initial: string | 
         </Btn>
       }
     >
-      <Group header="Gate">
-        <div role="radiogroup" aria-label="Gate">
-          {activeCounters(counters).map((c) => (
-            <button key={c.code} type="button" className="cell" role="radio" aria-checked={code === c.code} onClick={() => setCode(c.code)}>
-              <span className="grow">{c.label}</span>
-              <span className={'radio' + (code === c.code ? ' on' : '')}>{code === c.code && <Icon name="check" size="s" />}</span>
-            </button>
-          ))}
-        </div>
-      </Group>
-      <div className="t-cap muted px5">Your counter is saved with every scan, so staff can trace it.</div>
+      {groups.map(({ stage, counters }) => (
+        <Group key={stage} header={STAGE_LABEL[stage]}>
+          <div role="radiogroup" aria-label={STAGE_LABEL[stage]}>
+            {activeCounters(counters).map((c) => (
+              <button key={c.code} type="button" className="cell" role="radio" aria-checked={code === c.code} onClick={() => setCode(c.code)}>
+                <span className="grow">{c.label}</span>
+                <span className={'radio' + (code === c.code ? ' on' : '')}>{code === c.code && <Icon name="check" size="s" />}</span>
+              </button>
+            ))}
+          </div>
+        </Group>
+      ))}
+      <div className="t-cap muted px5">Your counter sets your stage and is saved with every scan.</div>
     </Sheet>
   )
 }
@@ -54,6 +58,7 @@ export function AccountSheet() {
   const [picker, setPicker] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
+  const campus = useCampus()
   const s = p.session
   if (!s) return null
   const close = () => ui.set({ account: false })
@@ -112,13 +117,17 @@ export function AccountSheet() {
             <button type="button" className="cell" onClick={() => go('/admin/import')}><Icon name="download" size="m" style={{ color: 'var(--text2)' }} /><span className="grow">Import guests</span><Icon name="chev-r" size="s" className="chev" /></button>
             <button type="button" className="cell" onClick={() => go('/admin/audit')}><Icon name="history" size="m" style={{ color: 'var(--text2)' }} /><span className="grow">Audit log</span><Icon name="chev-r" size="s" className="chev" /></button>
             <button type="button" className="cell" onClick={() => go('/admin/devices')}><Icon name="phone" size="m" style={{ color: 'var(--text2)' }} /><span className="grow">Devices</span><Icon name="chev-r" size="s" className="chev" /></button>
-            <button type="button" className="cell" onClick={() => go('/admin/counters')}><Icon name="settings" size="m" style={{ color: 'var(--text2)' }} /><span className="grow">Gate desks</span><Icon name="chev-r" size="s" className="chev" /></button>
+            <button type="button" className="cell" onClick={() => go('/admin/counters')}><Icon name="settings" size="m" style={{ color: 'var(--text2)' }} /><span className="grow">Counters</span><Icon name="chev-r" size="s" className="chev" /></button>
           </Group>
         )}
 
         {DEMO && (
           <Group header="Demo tools" footer="Only shown while the app runs on demo data.">
             <div className="cell"><span className="grow">Pretend there’s no signal</span><Switch on={p.demoOffline} onChange={(demoOffline) => { prefs.set({ demoOffline }); void checkOnline() }} label="Pretend offline" /></div>
+            <div className="cell">
+              <span className="grow">Security stage (Bengaluru)</span>
+              <Switch on={campus.securityStep} onChange={(securityStep) => { setCampus({ ...getCampus(), code: securityStep ? 'BLR' : 'VSKP', name: securityStep ? 'Bengaluru' : 'Visakhapatnam', securityStep }); prefs.set({ counter: null }); close() }} label="Security stage" />
+            </div>
             <button type="button" className="cell" onClick={() => { prefs.set({ sessionExpired: true }); close() }}><span className="grow">Expire my session</span></button>
             <button type="button" className="cell" onClick={() => void resetDemoData().then(close)}><span className="grow">Reset demo data</span></button>
           </Group>

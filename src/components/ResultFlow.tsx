@@ -1,74 +1,115 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { UNDO_WINDOW_S } from '../lib/config.ts'
-import { counterLabel } from '../lib/counters.ts'
-import { ago, firstName, fmtTime, partyDesc, plural, vibrate } from '../lib/format.ts'
-import { checkIn } from '../lib/actions.ts'
+import { useCampus } from '../lib/campus.ts'
+import { counterLabel, useStage } from '../lib/counters.ts'
+import { ago, firstName, fmtTime, vibrate } from '../lib/format.ts'
+import { checkIn, shortName } from '../lib/actions.ts'
 import { usePartyView, useNow } from '../lib/hooks.ts'
 import { leaveLayers } from '../lib/layers.ts'
 import { prefs } from '../lib/prefs.ts'
-import { liveEvents } from '../lib/state.ts'
+import { allowance, checkInView, describeKinds, STAGE_LABEL } from '../lib/stage.ts'
+import { headsOf, liveEvents, NO_ONE, type Kinds } from '../lib/state.ts'
+import { checkOnline } from '../lib/sync.ts'
 import { ui } from '../lib/ui.ts'
-import type { Method } from '../lib/types.ts'
-import { Btn, Chip, Kv, ResultHead, Sheet, Stepper } from './ui.tsx'
+import { hasRole, type Method } from '../lib/types.ts'
+import { AddToPartySheet } from './AddToPartySheet.tsx'
+import { Btn, Chip, ResultHead, Sheet, Stepper, Switch } from './ui.tsx'
 
 export type Flow = { kind: 'guest'; partyId: string; method: Method } | { kind: 'unrec' } | { kind: 'notfound'; code?: string }
 
-type Kind = 'entry' | 'entryDone' | 'unrec' | 'notfound'
+/** One line of "who is checking in": a switch when at most one can come, a stepper when more can. Nothing when nobody can. */
+function WhoRow({ label, note, max, value, onChange }: { label: string; note?: string; max: number; value: number; onChange: (n: number) => void }) {
+  if (max <= 0) return null
+  return (
+    <div className="cell">
+      <div className="grow stack">
+        <span>{label}</span>
+        {note && <span className="t-sub muted">{note}</span>}
+      </div>
+      {max === 1 ? <Switch on={value > 0} onChange={(on) => onChange(on ? 1 : 0)} label={label} /> : <Stepper value={value} min={0} max={max} onChange={onChange} label={label} />}
+    </div>
+  )
+}
 
-const TITLES: Record<Kind, string> = { entry: 'Entry', entryDone: 'Entry', unrec: 'Entry', notfound: 'Not found' }
-const BUZZ: Partial<Record<Kind, 'ok' | 'warn' | 'bad'>> = { entry: 'ok', entryDone: 'ok', unrec: 'warn' }
+const clamp = (k: Kinds, max: Kinds): Kinds => ({ alumnus: Math.min(k.alumnus, max.alumnus), spouse: Math.min(k.spouse, max.spouse), kids: Math.min(k.kids, max.kids) })
 
 /** The scan result sheet. One Sheet instance for every state, so it never re-animates or re-pushes history. */
 export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose: () => void; onEnterCode?: () => void }) {
   const navigate = useNavigate()
   const { session, rosterAt } = prefs.use()
   const view = usePartyView(flow.kind === 'guest' ? flow.partyId : null)
-  const [entryN, setEntryN] = useState<number | null>(null)
+  const stage = useStage()
+  const { securityStep } = useCampus()
+  const [picked, setPicked] = useState<Kinds | null>(null)
   const [busy, setBusy] = useState(false)
+  const [checking, setChecking] = useState<'idle' | 'busy' | 'still'>('idle')
+  const [error, setError] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
   const now = useNow(1000)
 
-  let kind: Kind | null = null
+  const a = view ? allowance(view.state, stage, securityStep) : null
+  const mode = a ? checkInView(a) : null
+
+  let kind: 'ready' | 'done' | 'blocked' | 'unrec' | 'notfound' | null = null
   if (flow.kind === 'unrec') kind = 'unrec'
   else if (flow.kind === 'notfound' || view === null) kind = 'notfound'
-  else if (view) kind = view.state.entered ? 'entryDone' : 'entry'
+  else if (view) kind = mode
 
   useEffect(() => {
-    const b = kind && BUZZ[kind]
-    if (b) vibrate(b)
+    if (kind === 'ready' || kind === 'done') vibrate('ok')
+    else if (kind === 'blocked' || kind === 'unrec') vibrate('warn')
   }, [kind])
 
   if (!kind) return null
   const party = view?.party
-  const state = view?.state
   const go = (to: string) => leaveLayers(() => navigate(to))
+  const label = STAGE_LABEL[stage]
+  const before = a?.before ? STAGE_LABEL[a.before] : null
 
-  const doCheckIn = async (qty: number) => {
-    if (!party || busy) return
+  const who = a ? clamp(picked ?? a.left, a.left) : NO_ONE
+  const heads = headsOf(who)
+
+  const doCheckIn = async () => {
+    if (!party || !a || busy || !heads) return
     setBusy(true)
+    setError(null)
     try {
-      const event = await checkIn(party.id, qty, flow.kind === 'guest' ? flow.method : 'search')
-      ui.set({ last: { eventId: event.id, partyId: party.id, title: 'Welcome back, ' + firstName(party.leadName) + '!', sub: (qty === party.partySize ? 'Party of ' + qty : plural(qty, 'person', 'people')) + ' checked in', until: event.clientAt + UNDO_WINDOW_S * 1000 } })
+      const event = await checkIn(party.id, who, flow.kind === 'guest' ? flow.method : 'search', stage)
+      const rest = headsOf(a.left) - heads
+      ui.set({ last: { eventId: event.id, partyId: party.id, title: 'Checked in ' + heads + ' · ' + shortName(party.leadName), sub: label + (rest > 0 ? ' · ' + rest + ' still to come' : ''), until: event.clientAt + UNDO_WINDOW_S * 1000 } })
       onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t save')
     } finally {
       setBusy(false)
     }
   }
 
-  const guest = party && state && (
+  /** Fetch fresh data from the server, then look again. */
+  const checkAgain = async () => {
+    setChecking('busy')
+    await checkOnline()
+    setChecking('still')
+  }
+
+  const guest = party && (
     <div className="px5 stack" style={{ gap: 4 }}>
       <h3 className="gname">{party.leadName}</h3>
       <span className="gmeta">Batch of {party.batchYear} · {party.course}</span>
       <span className="gmeta">{party.school}</span>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-        <Chip icon="users">{party.spouse === 'maybe' ? 'Party of up to ' + party.partySize : 'Party of ' + party.partySize + ' · ' + partyDesc(party.spouse, party.children)}</Chip>
-        {party.spouse === 'maybe' && <Chip icon="help">Spouse: Maybe</Chip>}
         <Chip icon="phone" className="mono">••••{party.mobileLast4}</Chip>
       </div>
     </div>
   )
 
-  const entryEvent = view ? liveEvents(view.events).sort((a, b) => a.clientAt - b.clientAt)[0] : undefined
+  const waiting = a && before && headsOf(a.waiting) > 0 ? (
+    <span className="t-sub muted px5">Not through {before} yet: {describeKinds(a.waiting)}</span>
+  ) : null
+
+  const last = view ? liveEvents(view.events, stage).sort((x, y) => y.clientAt - x.clientAt)[0] : undefined
+  const isAdmin = hasRole(session, 'admin')
 
   const details = party && (
     <button type="button" className="navbtn" onClick={() => go('/guest/' + party.id)}>
@@ -77,51 +118,55 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   )
 
   return (
-    <Sheet title={TITLES[kind]} onClose={onClose} action={details}>
-      {kind === 'entry' && party && state && (
+    <Sheet title={kind === 'notfound' ? 'Not found' : label} onClose={onClose} action={details}>
+      {kind === 'ready' && party && a && (
         <>
-          <ResultHead kind="ok" icon="check-circle" label="Valid" sub={party.spouse === 'maybe' ? 'Entry · allowed in' : 'Entry · welcome back to campus'} />
+          <ResultHead kind="ok" icon="check-circle" label="Valid" sub={label} />
           {guest}
-          <p className="t-sub muted px5" style={{ margin: 0 }}>
-            {party.spouse === 'maybe' ? 'A “Maybe” spouse is still welcome. Check in whoever is here now.' : 'Checks in everyone on this pass.'}
-          </p>
-          {party.partySize > 1 && (
-            <div className="px5" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div className="stack">
-                <span className="t-head">Checking in now</span>
-                <span className="t-sub muted">Counts toward the headcount</span>
-              </div>
-              <Stepper value={entryN ?? party.partySize} min={1} max={party.partySize} onChange={setEntryN} label="People checking in now" />
-            </div>
-          )}
+          <div className="group">
+            <WhoRow label="Alumnus" max={a.left.alumnus} value={who.alumnus} onChange={(n) => setPicked({ ...who, alumnus: n })} />
+            <WhoRow label="Spouse" note={party.spouse === 'maybe' && a.cap.spouse === 1 ? 'Maybe' : undefined} max={a.left.spouse} value={who.spouse} onChange={(n) => setPicked({ ...who, spouse: n })} />
+            <WhoRow label="Kids" max={a.left.kids} value={who.kids} onChange={(n) => setPicked({ ...who, kids: n })} />
+          </div>
+          {headsOf(a.counted) > 0 && <span className="t-sub muted px5">Already in: {describeKinds(a.counted)}</span>}
+          {waiting}
+          {error && <div className="err-msg"><span>{error}</span></div>}
           <div className="btns">
-            <Btn icon="login" onClick={() => doCheckIn(entryN ?? party.partySize)} disabled={busy}>{(entryN ?? party.partySize) === party.partySize ? 'Check in party of ' + party.partySize : 'Check in ' + (entryN ?? party.partySize)}</Btn>
-            {party.spouse === 'maybe' && (
-              <Btn kind="secondary" onClick={() => doCheckIn(1)} disabled={busy}>Check in {firstName(party.leadName)} only</Btn>
-            )}
+            <Btn icon="login" onClick={() => void doCheckIn()} disabled={busy || !heads}>Check in {heads || ''}</Btn>
             <Btn kind="plain" onClick={onClose}>Not now</Btn>
           </div>
         </>
       )}
 
-      {kind === 'entryDone' && party && state && (
+      {kind === 'done' && party && a && (
         <>
-          <ResultHead kind="ok" icon="check-circle" label="Already checked in" sub="Wave them through" />
+          <ResultHead kind="ok" icon="check-circle" label="Everyone is in" sub={label} />
           {guest}
-          <div className="group">
-            <Kv k="When" v={state.enteredAt ? fmtTime(state.enteredAt) + ' · ' + ago(state.enteredAt, now) : '—'} />
-            <Kv k="Where" v={entryEvent ? counterLabel(entryEvent.counter) : '—'} />
-            <Kv k="Checked in by" v={entryEvent ? (entryEvent.actorId === session?.actorId ? 'You' : entryEvent.actorName) : '—'} />
-          </div>
-          <div className="px">
+          {last && <span className="t-sub muted px5">{fmtTime(last.clientAt)} · {ago(last.clientAt, now)} · {counterLabel(last.counter)} · {last.actorId === session?.actorId ? 'You' : last.actorName}</span>}
+          {waiting}
+          {!a.before && !isAdmin && <span className="t-sub muted px5">More people than registered? Ask an admin to add them.</span>}
+          <div className="btns">
             <Btn icon="scan" onClick={onClose}>Scan next</Btn>
+            {!a.before && isAdmin && <Btn kind="secondary" icon="user-plus" onClick={() => setAdding(true)}>Add to party</Btn>}
+          </div>
+        </>
+      )}
+
+      {kind === 'blocked' && party && (
+        <>
+          <ResultHead kind="bad" icon="x-circle" label={'Not through ' + (before ?? label) + ' yet'} sub={firstName(party.leadName) + ' · ' + label} />
+          {guest}
+          {checking === 'still' && <span className="t-sub muted px5">Still not through {before}.</span>}
+          <div className="btns">
+            <Btn icon="refresh" onClick={() => void checkAgain()} disabled={checking === 'busy'}>{checking === 'busy' ? 'Checking…' : 'Check again'}</Btn>
+            <Btn kind="plain" onClick={onClose}>Not now</Btn>
           </div>
         </>
       )}
 
       {kind === 'unrec' && (
         <>
-          <ResultHead kind="warn" icon="alert" label="Not a Homecoming pass" sub="Unrecognised QR code" />
+          <ResultHead kind="bad" icon="alert" label="Not a Homecoming pass" sub="Unrecognised QR code" />
           <p className="t-body px5" style={{ margin: 0 }}>This QR isn’t one of ours. It may be a payment or website code. Ask the guest to open their Homecoming pass.</p>
           <div className="t-sub muted px5">Homecoming passes have a code like GH26-7K4Q printed under the QR.</div>
           <div className="btns">
@@ -133,7 +178,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
 
       {kind === 'notfound' && (
         <>
-          <ResultHead kind="neutral" icon="help" label="Pass not found" sub={flow.kind === 'notfound' && flow.code ? 'Code ' + flow.code : 'Unknown pass'} />
+          <ResultHead kind="deep" icon="help" label="Pass not found" sub={flow.kind === 'notfound' && flow.code ? 'Code ' + flow.code : 'Unknown pass'} />
           <p className="t-body px5" style={{ margin: 0 }}>
             This code isn’t in the guest list on this phone. {rosterAt ? 'The list was last updated at ' + fmtTime(rosterAt) + '.' : ''} If the pass is new, search by name or wait for sync.
           </p>
@@ -144,6 +189,8 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
           </div>
         </>
       )}
+
+      {adding && party && <AddToPartySheet party={party} onClose={() => setAdding(false)} onDone={() => { setAdding(false); setPicked(null) }} />}
     </Sheet>
   )
 }

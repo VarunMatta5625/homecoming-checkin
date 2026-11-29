@@ -215,9 +215,9 @@ export function arrivalSeries(rows: Row[], now: number, expected: number, arrive
   return { bars, peak: Math.max(...bars.filter((b) => b.kind !== 'proj').map((b) => b.n)), current: bars.find((b) => b.kind === 'now')?.n ?? 0, eta, done, slow }
 }
 
-/** People counted at each gate. Only the entry that counts for a party (its earliest) is used, so a second scan of the same party at another gate doesn't make the gates add up to more than "arrived". */
+/** People counted at each gate. A party that came in parts counts each part at the gate that scanned it, so the gates add up to "arrived". */
 export function gateRows(counters: { code: string; label: string }[], rows: Row[]) {
   const per = new Map<string, number>()
-  for (const { st } of rows) if (st.entered && st.enteredCounter) per.set(st.enteredCounter, (per.get(st.enteredCounter) ?? 0) + (st.headcount ?? 0))
+  for (const { st } of rows) for (const [code, n] of Object.entries(st.stages.entry.byCounter)) per.set(code, (per.get(code) ?? 0) + n)
   return counters.map((c) => ({ code: c.code, label: c.label, n: per.get(c.code) ?? 0 }))
 }

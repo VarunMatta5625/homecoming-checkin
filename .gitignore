@@ -30,3 +30,5 @@ test-passes/
 .env.local
 .env.*.local
 *.csv
+scripts/people.local.json
+supabase/campus.local/

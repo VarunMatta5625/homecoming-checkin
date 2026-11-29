@@ -1,5 +1,6 @@
 import type { GuestRow, PassRow } from '../lib/guestImport.ts'
 import type { Counter } from '../lib/config.ts'
+import type { Campus } from '../lib/campus.ts'
 import type { OutboxItem, Party, PartyContact, PushResult, ScanEvent, Session, Role } from '../lib/types.ts'
 
 export type SignInResult = { session: Session } | { rejectedEmail: string } | { error: string }
@@ -114,6 +115,8 @@ export interface Backend {
   heartbeat?(info: { deviceId: string; counter: string | null; pending: number; appVersion: string }): Promise<void>
   /** The counters table (the gate desks, active or retired). Demo mode has none: the built-in list applies. */
   listCounters?(): Promise<Counter[]>
+  /** This campus's settings (event_settings). Demo mode has none: the defaults apply. */
+  getSettings?(): Promise<Campus>
   /** True when a real request succeeds. navigator.onLine alone is not trusted. */
   ping(): Promise<boolean>
   listUsers(): Promise<AdminUser[]>
@@ -132,8 +135,10 @@ export interface Backend {
   resolveReview(partyId: string, note: string): Promise<void>
   /** Staff. The guest's full mobile and email, or null when the server has none yet (a guest registered on a phone that has not synced). The server records each lookup. */
   getContact(partyId: string): Promise<PartyContact | null>
-  /** Admin. Sets how many gate desks there are (1 to 20) and returns the gate list. */
-  setGateCount(count: number): Promise<Counter[]>
+  /** Admin. Adds spouses or kids to the registered party (audited, with the reason). */
+  raiseParty(partyId: string, addSpouse: number, addKids: number, reason: string): Promise<void>
+  /** Admin. Sets how many counters a stage has (1 to 20) and returns that stage's counters. 'gate' is Event check-in. */
+  setCounterCount(kind: Counter['kind'], count: number): Promise<Counter[]>
   /** Admin. Phones that have reported in, newest first. */
   listDevices(): Promise<DeviceRow[]>
   /** Admin. One page of the audit log, newest first. Pass the last entry's cursor to get the next page. */
