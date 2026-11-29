@@ -6,6 +6,7 @@ import { Alert, Btn, Chip, Group, Icon, NavBar, Seg, Sheet, Switch } from '../co
 import { download, MAX_FILE_BYTES, readFileText } from '../lib/guestImport.ts'
 import { initials, plural, roleLabel } from '../lib/format.ts'
 import { checkUserList, userTemplateCsv } from '../lib/userImport.ts'
+import { useCampus } from '../lib/campus.ts'
 import { prefs } from '../lib/prefs.ts'
 import type { Role } from '../lib/types.ts'
 
@@ -155,6 +156,7 @@ const SHOWN_USERS = 40
 function ImportUsers({ all, onClose, onDone }: { all: AdminUser[]; onClose: () => void; onDone: () => void }) {
   const pick = useRef<HTMLInputElement>(null)
   const me = prefs.get().session!
+  const campus = useCampus()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -197,13 +199,14 @@ function ImportUsers({ all, onClose, onDone }: { all: AdminUser[]; onClose: () =
         </div>
       ) : (
         <>
-          <p className="t-cap muted px5" style={{ margin: 0 }}>One person per line: email, name, role (volunteer, staff or admin). Name and role are optional; no role means volunteer. Paste from a spreadsheet or choose a CSV. People already on the list are updated, and nobody is switched off.</p>
+          <p className="t-body px5" style={{ margin: 0 }}>Adding to <b>{campus.name}</b></p>
+          <p className="t-cap muted px5" style={{ margin: 0 }}>One person per line: email, name, role. The role is volunteer, staff or admin (capitals don’t matter); leave it empty for volunteer. Paste from a spreadsheet or choose a CSV. People already on the list are updated, and nobody is switched off.</p>
           <div className="px stack g2">
             <textarea className="notes" rows={7} value={text} onChange={(e) => { setText(e.target.value); setError(null) }} placeholder={'ann@gitam.in, Ann Rao, staff\nravi@gitam.in, Ravi'} autoCapitalize="none" autoCorrect="off" spellCheck={false} style={{ width: '100%', fontFamily: 'inherit' }} />
             <input ref={pick} type="file" accept=".csv,text/csv,text/plain" hidden onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = '' }} />
             <div style={{ display: 'flex', gap: 8 }}>
               <Btn kind="secondary" sm icon="share" onClick={() => pick.current?.click()}>Choose a CSV</Btn>
-              <Btn kind="gray" sm icon="download" onClick={() => download('people-template.csv', userTemplateCsv())}>Template</Btn>
+              <Btn kind="gray" sm icon="download" onClick={() => download('people-template-' + campus.name.toLowerCase().replace(/\W+/g, '-') + '.csv', userTemplateCsv(campus.name))}>Template</Btn>
             </div>
           </div>
           {report && (
