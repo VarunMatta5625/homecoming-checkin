@@ -278,7 +278,7 @@ export const supabaseBackend: Backend = {
   async ping() {
     if (!navigator.onLine) return false
     try {
-      const conn = activeConn()
+      const conn = HUB && !prefs.get().campusCode ? { url: HUB_URL, key: HUB_KEY } : activeConn()
       const res = await fetch(conn.url + '/auth/v1/health', { headers: { apikey: conn.key }, cache: 'no-store', signal: AbortSignal.timeout(5000) })
       return res.ok
     } catch {
