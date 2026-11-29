@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import type { AdminUser } from '../backend/types.ts'
-import { checkUserList } from './userImport.ts'
+import { checkUserList, userTemplateCsv } from './userImport.ts'
 
 const admin = { email: 'boss@x.com', role: 'admin' as const }
 const people: AdminUser[] = [
@@ -33,6 +33,11 @@ describe('checkUserList', () => {
     expect(checkUserList('dev@x.com,,staff', people, admin).lines[0]!.error).toMatch(/Only a dev/)
     expect(checkUserList('z@x.com,,dev', [], { email: 'me@x.com', role: 'dev' }).lines[0]!.kind).toBe('new')
     expect(checkUserList('boss@x.com,,volunteer', [], admin).lines[0]!.error).toMatch(/own role/)
+  })
+  it('accepts a template heading with a note, capitals in roles, and skips the # row', () => {
+    const r = checkUserList(userTemplateCsv('Bengaluru') + 'ann@x.com,Ann,ADMIN\r\nbob@x.com,Bob,Staff\r\n', [], admin)
+    expect(r.lines.map((l) => [l.email, l.role, l.line])).toEqual([['ann@x.com', 'admin', 3], ['bob@x.com', 'staff', 4]])
+    expect(userTemplateCsv('Bengaluru')).toMatch(/Adding people to Bengaluru/)
   })
   it('refuses an empty list and one over the limit', () => {
     expect(checkUserList('  \n', [], admin).fileErrors).toHaveLength(1)
