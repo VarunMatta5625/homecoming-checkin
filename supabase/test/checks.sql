@@ -927,3 +927,31 @@ begin
   perform _back();
   raise notice 'MIGRATION 18 CHECKS PASSED';
 end $t$;
+
+-- Migration 19: input guards found in the QA pass.
+do $t$
+declare n0 int; pid uuid; i int; e text;
+begin
+  select count(*) into n0 from parties where deleted_at is null;
+  select id into pid from parties where deleted_at is null order by pass_code limit 1;
+  perform _as('admin@homecoming.test');
+  -- a null list must not slip past the "no guests" check (it used to, and with replace on it retired every guest)
+  perform _ok(_try('select admin_import_guests(''x.csv'', null, true)') like '%no guests%', 'a null guest list is refused');
+  perform _ok(_try('select admin_import_guests(''x.csv'', null, false)') like '%no guests%', 'a null guest list is refused, replace off too');
+  perform _back();
+  perform _ok((select count(*) from parties where deleted_at is null) = n0, 'and no guest was retired');
+  perform _as('volunteer1@homecoming.test');
+  -- heartbeat: a phone with a wrong clock, long text, negative count, and many device ids
+  perform device_heartbeat(gen_random_uuid(), repeat('x', 5000), -7, repeat('y', 5000), '3000-01-01');
+  perform device_heartbeat(gen_random_uuid(), 'G', 1, '1', '1970-01-01');
+  for i in 1..30 loop perform device_heartbeat(gen_random_uuid(), 'G', 1, '1', now()); end loop;
+  perform _back();
+  perform _ok(not exists (select 1 from device_status where length(counter) > 60 or length(app_version) > 60 or pending_count < 0), 'heartbeat text is cut short and the count is never negative');
+  perform _ok((select count(*) from device_status where user_id = (select id from staff_users where email = 'volunteer1@homecoming.test')) <= 20, 'one person keeps at most 20 device rows');
+  perform _as('staff@homecoming.test');
+  perform _ok(_try(format('select update_party(%L, ''{"lead_name":"   "}'', ''x'')', pid)) like '%name%', 'a blank name is refused');
+  perform _ok(_try(format('select update_party(%L, jsonb_build_object(''lead_name'', repeat(''x'', 201)), ''x'')', pid)) like '%name%', 'a 201-letter name is refused');
+  perform _ok(_try(format('select update_party(%L, ''{"lead_name":"Renamed Guest"}'', ''x'')', pid)) is null, 'a normal rename still works');
+  perform _back();
+  raise notice 'MIGRATION 19 CHECKS PASSED';
+end $t$;
