@@ -42,6 +42,9 @@
 .btn.gray{background:var(--fill);color:var(--text)}
 .btn.destructive{background:var(--bad-bg);color:var(--bad-text)}
 .btn.destructive-fill{background:#C31C13;color:#fff}
+/* Google's own look for its sign-in button: white, thin grey edge, dark text. Fixed colours so it reads the same in light and dark. */
+.btn.google{background:#fff;color:#3c4043;border:1px solid #dadce0;font-weight:500;gap:12px}
+.btn.google:active{background:#f1f3f4}
 .btn[disabled],.btn.disabled{opacity:.38;cursor:default}
 .btn.sm{height:36px;border-radius:10px;font-size:15px;padding:0 14px;width:auto}
 .btn.auto{width:auto}

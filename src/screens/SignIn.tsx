@@ -10,6 +10,18 @@ import { signInReturnError } from '../lib/signinReturn.ts'
 
 type Who = 'volunteer' | 'staff' | 'admin' | 'unlisted'
 
+/** The Google Developers mark: two chevrons around a dot, in Google's four colours. */
+function GoogleDevMark() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M8 6 2.5 12 8 18" stroke="#4285F4" />
+      <path d="M16 6 21.5 12 16 18" stroke="#34A853" />
+      <circle cx="12" cy="12" r="2.2" fill="#EA4335" stroke="none" />
+      <path d="M9.5 20.5 14.5 3.5" stroke="#FBBC04" strokeWidth="2.4" />
+    </svg>
+  )
+}
+
 export function SignInScreen() {
   const [busy, setBusy] = useState(false)
   // Back from Google with a refusal (the account hook): "" means the email is not known here.
@@ -93,11 +105,11 @@ export function SignInScreen() {
   return (
     <main className="screen notabs stack" style={{ alignItems: 'center', textAlign: 'center', padding: '56px 24px 0', gap: 10, minHeight: '100dvh' }}>
       <Logo name="homecoming" height={72} />
-      <h1 className="lt" style={{ padding: '28px 0 0', fontSize: 30, lineHeight: '36px' }}>Welcome, volunteers</h1>
+      <h1 className="lt" style={{ padding: '28px 0 0', fontSize: 30, lineHeight: '36px' }}>Howdy!</h1>
       <p className="t-body muted" style={{ margin: 0, maxWidth: 320 }}>Check guests in at the gate, even when the signal drops.</p>
       <div className="stack g2" style={{ width: '100%', marginTop: 28 }}>
-        <Btn kind="primary" disabled={busy || finding} onClick={() => void run()}>
-          <span style={{ fontWeight: 800, background: '#fff', color: 'var(--btn)', width: 24, height: 24, borderRadius: 12, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 14 }}>G</span>
+        <Btn kind="google" disabled={busy || finding} onClick={() => void run()}>
+          <GoogleDevMark />
           {busy ? 'Signing in…' : finding ? 'Finding your campus…' : 'Continue with Google'}
         </Btn>
         <span className="t-cap muted">Use your GITAM college account</span>

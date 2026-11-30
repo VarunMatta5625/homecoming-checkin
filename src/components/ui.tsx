@@ -58,7 +58,7 @@ export function Chip({ kind = 'neutral', icon, children, className }: { kind?: '
   )
 }
 
-export function Btn({ kind = 'primary', icon, children, onClick, disabled, sm, auto, type = 'button', style }: { kind?: 'primary' | 'secondary' | 'plain' | 'gray' | 'destructive' | 'destructive-fill'; icon?: IconName; children: ReactNode; onClick?: () => void; disabled?: boolean; sm?: boolean; auto?: boolean; type?: 'button' | 'submit'; style?: CSSProperties }) {
+export function Btn({ kind = 'primary', icon, children, onClick, disabled, sm, auto, type = 'button', style }: { kind?: 'primary' | 'secondary' | 'plain' | 'gray' | 'destructive' | 'destructive-fill' | 'google'; icon?: IconName; children: ReactNode; onClick?: () => void; disabled?: boolean; sm?: boolean; auto?: boolean; type?: 'button' | 'submit'; style?: CSSProperties }) {
   return (
     <button type={type} className={'btn ' + kind + (sm ? ' sm' : '') + (auto ? ' auto' : '') + (disabled ? ' disabled' : '')} disabled={disabled} onClick={onClick} style={style}>
       {icon && <Icon name={icon} size={sm ? 's' : 'm'} />}
