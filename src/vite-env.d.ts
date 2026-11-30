@@ -3,6 +3,8 @@
 
 /** Set by vite.config.ts: package version plus the short commit. */
 declare const __APP_VERSION__: string
+/** Set by vite.config.ts: false in a production build that talks to real projects, so the fake demo roster is not shipped. */
+declare const __DEMO_BUNDLED__: boolean
 
 interface ImportMetaEnv {
   readonly VITE_DEMO?: string

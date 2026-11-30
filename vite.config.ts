@@ -19,16 +19,20 @@ function appVersion() {
 
 // `npm run dev:phone` serves over HTTPS on your LAN so a real phone can use the camera.
 export default defineConfig(({ mode }) => {
-  // A production build without the Supabase keys would silently ship the fake demo roster. Fail the build instead.
+  // The demo roster is fake data for development. A production build that talks to real projects leaves it out entirely,
+  // and a production build with no keys at all fails instead of silently shipping it (unless VITE_DEMO=true asks for it).
+  let demoBundled = true
   if (mode === 'production') {
     const env = loadEnv(mode, process.cwd(), 'VITE_')
     const hub = !!env.VITE_HUB_URL?.trim() && !!env.VITE_HUB_KEY?.trim() && !!env.VITE_CAMPUSES?.trim()
-    if (env.VITE_DEMO !== 'true' && !hub && (!env.VITE_SUPABASE_URL?.trim() || !env.VITE_SUPABASE_ANON_KEY?.trim())) {
+    const single = !!env.VITE_SUPABASE_URL?.trim() && !!env.VITE_SUPABASE_ANON_KEY?.trim()
+    if (env.VITE_DEMO !== 'true' && !hub && !single) {
       throw new Error('Set VITE_HUB_URL, VITE_HUB_KEY and VITE_CAMPUSES (or, for one campus, VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY) for the production build (Vercel: Project Settings, Environment Variables).')
     }
+    demoBundled = env.VITE_DEMO === 'true'
   }
   return {
-    define: { __APP_VERSION__: JSON.stringify(appVersion()) },
+    define: { __APP_VERSION__: JSON.stringify(appVersion()), __DEMO_BUNDLED__: JSON.stringify(demoBundled) },
     plugins: [
       react(),
       mode === 'phone' && basicSsl(),
