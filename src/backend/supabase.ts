@@ -1,141 +1,13 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { CAMPUSES, HUB, HUB_KEY, HUB_URL, SUPABASE_KEY, SUPABASE_URL, type CampusConn, type Counter } from '../lib/config.ts'
-import { authFailure, whoamiOutcome } from '../lib/authError.ts'
+import { HUB, HUB_KEY, HUB_URL } from '../lib/config.ts'
 import { prefs } from '../lib/prefs.ts'
-import type { OutboxItem, Party, PartyContact, PushResult, ScanEvent, Session } from '../lib/types.ts'
+import type { OutboxItem, Party, PartyContact, PushResult, ScanEvent } from '../lib/types.ts'
 import type { GuestRow, PassRow } from '../lib/guestImport.ts'
-import type { AdminUser, AuditCursor, AuditPage, Backend, Cursors, DeviceRow, FlushPreview, FlushResult, ImportResult, SignInResult, Snapshot } from './types.ts'
+import type { AdminUser, AuditCursor, AuditPage, Backend, Cursors, DeviceRow, FlushPreview, FlushResult, ImportResult, Snapshot } from './types.ts'
+import { supabaseAuth } from './auth.ts'
+import { activeConn, sb } from './clients.ts'
+import { fail, migrationFail, toCounter, toEvent, toParty, type Row } from './rows.ts'
 
 const PAGE = 1000
-
-/** A deliberate sign-out is not an expired session. */
-let deliberate = false
-
-/** Auth state changes of whichever client owns the login: the hub, or (one-project mode) the campus itself. */
-function watch(c: SupabaseClient) {
-  c.auth.onAuthStateChange((event) => {
-    if (event === 'SIGNED_OUT') {
-      if (!deliberate && prefs.get().session) prefs.set({ sessionExpired: true })
-      deliberate = false
-    }
-    // The same session refreshed itself (for example after a long offline stretch): it is not expired after all.
-    if (event === 'TOKEN_REFRESHED' && prefs.get().sessionExpired) prefs.set({ sessionExpired: false })
-  })
-}
-
-const AUTH_OPTS = { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } as const
-
-let client: SupabaseClient | null = null
-let hubClient: SupabaseClient | null = null
-const campusClients = new Map<string, SupabaseClient>()
-
-/** The hub client signs people in and keeps the session. Created on first use, so demo mode never builds a client. */
-function hub(): SupabaseClient {
-  if (!hubClient) {
-    hubClient = createClient(HUB_URL, HUB_KEY, { auth: { ...AUTH_OPTS, storageKey: 'sb-hub-auth' } })
-    watch(hubClient)
-  }
-  return hubClient
-}
-
-/** A campus client sends the hub's token with every request. It has no login of its own. */
-function campusClient(c: CampusConn): SupabaseClient {
-  let cl = campusClients.get(c.code)
-  if (!cl) {
-    cl = createClient(c.url, c.key, { accessToken: async () => (await hub().auth.getSession()).data.session?.access_token ?? null })
-    campusClients.set(c.code, cl)
-  }
-  return cl
-}
-
-/** The campus this phone works with: the one sign-in found, or the only project in one-project mode. */
-function activeConn(): { url: string; key: string } {
-  if (!HUB) return { url: SUPABASE_URL, key: SUPABASE_KEY }
-  const c = CAMPUSES.find((x) => x.code === prefs.get().campusCode)
-  if (!c) throw new Error('No campus chosen yet')
-  return c
-}
-
-/** The client every data call goes through. */
-export function sb(): SupabaseClient {
-  if (HUB) return campusClient(activeConn() as CampusConn)
-  if (!client) {
-    client = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: AUTH_OPTS })
-    watch(client)
-  }
-  return client
-}
-
-/** Where login lives: the hub, or the campus project in one-project mode. */
-const authApi = () => (HUB ? hub().auth : sb().auth)
-
-/** Build the auth client before the router runs: coming back from Google it trades the ?code= in the address for a session. */
-export function initAuth() {
-  void authApi()
-}
-
-type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
-
-const toParty = (r: Row): Party => ({
-  id: r.id,
-  passCode: r.pass_code,
-  qrToken: r.qr_token,
-  source: r.source,
-  leadName: r.lead_name,
-  nameLc: String(r.lead_name).toLowerCase(),
-  batchYear: r.batch_year,
-  school: r.school,
-  department: r.department,
-  course: r.course,
-  mobileLast4: r.mobile_last4 ?? '',
-  spouse: r.spouse,
-  children: r.children,
-  extraSpouse: r.extra_spouse ?? 0,
-  extraKids: r.extra_kids ?? 0,
-  partySize: r.party_size,
-  parking: r.parking,
-  possibleDuplicateOf: r.possible_duplicate_of,
-  deletedAt: r.deleted_at,
-})
-
-const toEvent = (r: Row): ScanEvent => ({
-  id: r.id,
-  seq: r.seq,
-  partyId: r.party_id,
-  checkpoint: r.checkpoint,
-  action: r.action,
-  qty: r.qty,
-  alumnus: r.alumnus ?? undefined,
-  spouse: r.spouse ?? undefined,
-  kids: r.kids ?? undefined,
-  voidsEventId: r.voids_event_id,
-  reason: r.reason,
-  overrideReason: r.override_reason,
-  method: r.method,
-  actorId: r.actor_id,
-  actorName: r.actor_name ?? '',
-  counter: r.counter ?? '',
-  deviceId: r.device_id,
-  clientAt: Number(r.client_at),
-  receivedAt: Number(r.received_at),
-})
-
-/** Turns an RPC error into a thrown Error. An auth failure also flags the session as expired. */
-function fail(error: { message: string; code?: string; status?: number }): never {
-  const why = authFailure(error)
-  if (why && prefs.get().session) prefs.set(why === 'removed' ? { accessRemoved: true } : { sessionExpired: true })
-  throw new Error(error.message)
-}
-
-/** A function that isn't there means that migration hasn't been applied to this project yet. */
-function migrationFail(error: { message: string; code?: string; status?: number }, migration: number, what: string): never {
-  if (error.code === 'PGRST202' || /could not find the function/i.test(error.message)) {
-    throw new Error('The database needs its latest update (migration ' + migration + ') before it can ' + what + '.')
-  }
-  return fail(error)
-}
-
-const toCounter = (r: Row): Counter => ({ code: String(r.code), label: String(r.label), kind: r.kind as Counter['kind'], active: r.active !== false })
 
 async function fetchPages(from: Cursors, onPage?: (parties: number) => void): Promise<Snapshot> {
   const parties: Party[] = []
@@ -155,85 +27,9 @@ async function fetchPages(from: Cursors, onPage?: (parties: number) => void): Pr
   return { parties, events, cursors: cur }
 }
 
-interface Who { id: string; email: string; name: string; role: Session['role']; active: boolean }
-const asSession = (w: Who): Session => ({ actorId: w.id, email: w.email, name: w.name, role: w.role })
-
-/** Asks one campus "am I on your list?". unreachable: no answer (offline, project paused). refused: it cannot take this sign-in (set-up problem). Neither is the same as "no". */
-async function whoamiAt(c: SupabaseClient): Promise<{ who: Who | null; unreachable: boolean; refused: boolean }> {
-  try {
-    const { data, error } = await c.rpc('whoami')
-    if (error) {
-      const why = whoamiOutcome(error)
-      return { who: null, unreachable: why === 'down', refused: why === 'refused' }
-    }
-    const w = data as Who | null
-    return { who: w && w.active !== false && w.id ? w : null, unreachable: false, refused: false }
-  } catch {
-    return { who: null, unreachable: true, refused: false }
-  }
-}
-
-async function sessionFromWhoami(): Promise<SignInResult> {
-  const { data: s } = await authApi().getSession()
-  const email = s.session?.user.email ?? ''
-  if (!HUB) {
-    const { data, error } = await sb().rpc('whoami')
-    if (error) fail(error)
-    const w = data as Who | null
-    if (!w || w.active === false || !w.id) {
-      // Unlisted or switched off: they get nothing, and are signed out.
-      deliberate = true
-      await sb().auth.signOut({ scope: 'local' })
-      return { rejectedEmail: email }
-    }
-    return { session: asSession(w) }
-  }
-  // Hub sign-in: ask the campus this phone already works with, or every campus when it is not known yet.
-  const stored = prefs.get().campusCode
-  const targets = stored ? CAMPUSES.filter((c) => c.code === stored) : CAMPUSES
-  const results = await Promise.all(targets.map(async (c) => ({ c, ...(await whoamiAt(campusClient(c))) })))
-  const found = results.filter((r) => r.who)
-  if (found.length === 1) {
-    prefs.set({ campusCode: found[0]!.c.code })
-    return { session: asSession(found[0]!.who!) }
-  }
-  if (found.length > 1) return { choose: found.map((f) => ({ code: f.c.code, name: f.c.name, session: asSession(f.who!) })) }
-  if (results.some((r) => r.unreachable)) return { error: 'Couldn’t reach every campus. Check your signal and try again.' }
-  const refusedBy = results.find((r) => r.refused)
-  if (refusedBy) return { error: refusedBy.c.name + ' can’t accept this sign-in yet. Try again, and if it keeps happening, tell the volunteer desk.' }
-  // Every campus answered and none lists this person: they get nothing, and are signed out of the hub.
-  deliberate = true
-  await hub().auth.signOut({ scope: 'local' })
-  prefs.set({ campusCode: null })
-  return { rejectedEmail: email }
-}
-
+/** The live Backend: sign-in lives in ./auth.ts, the connections in ./clients.ts, and everything below is data calls. */
 export const supabaseBackend: Backend = {
-  async signInWithGoogle() {
-    const { error } = await authApi().signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } })
-    if (error) return { error: error.message }
-    // The browser is on its way to Google. resume() finishes the job when it comes back.
-    return new Promise<SignInResult>(() => {})
-  },
-
-  async resume() {
-    const { data } = await authApi().getSession()
-    return data.session ? sessionFromWhoami() : null
-  },
-
-  async signOut() {
-    deliberate = true
-    await authApi().signOut({ scope: 'local' })
-  },
-
-  async switchCampus(code) {
-    const c = CAMPUSES.find((x) => x.code === code)
-    if (!c) return null
-    const r = await whoamiAt(campusClient(c))
-    if (r.unreachable) throw new Error('Couldn’t reach ' + c.name + '. Check your signal and try again.')
-    if (r.refused) throw new Error(c.name + ' can’t accept this sign-in yet. Tell the volunteer desk.')
-    return r.who ? asSession(r.who) : null
-  },
+  ...supabaseAuth,
 
   async fetchSnapshot(onProgress) {
     const { count } = await sb().from('parties').select('id', { count: 'exact', head: true })

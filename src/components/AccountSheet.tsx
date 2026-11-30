@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { APP_VERSION, CAMPUSES, DEMO, HUB } from '../lib/config.ts'
-import { setCampus, useCampus, getCampus } from '../lib/campus.ts'
+import { ADMIN_PAGES, FLUSH_PATH } from '../lib/adminPages.ts'
+import { useCampus } from '../lib/campus.ts'
 import { activeCounters, counterLabel, useCountersByStage } from '../lib/counters.ts'
 import { STAGE_LABEL } from '../lib/stage.ts'
-import { resetDemoData, signOutAndWipe, switchCampus } from '../lib/actions.ts'
+import { signOutAndWipe, switchCampus } from '../lib/actions.ts'
 import { applyCounter } from '../lib/counter.ts'
 import { ago, fmtTime, initials, roleLabel } from '../lib/format.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
@@ -13,6 +14,7 @@ import { applyAppearance, prefs } from '../lib/prefs.ts'
 import { checkOnline } from '../lib/sync.ts'
 import { ui } from '../lib/ui.ts'
 import { hasRole } from '../lib/types.ts'
+import { DemoTools } from './DemoTools.tsx'
 import { Alert, Btn, Chip, Group, Icon, RadioList, Seg, Sheet, Switch } from './ui.tsx'
 
 export function CounterPicker({ initial, onDone, onClose }: { initial: string | null; onDone: (code: string) => void; onClose: () => void }) {
@@ -117,29 +119,21 @@ export function AccountSheet() {
 
         {hasRole(s, 'admin') && (
           <Group header="Admin">
-            <button type="button" className="cell" onClick={() => go('/admin/users')}><Icon name="users" size="m" style={{ color: 'var(--text2)' }} /><span className="grow">Users and roles</span><Icon name="chev-r" size="s" className="chev" /></button>
-            <button type="button" className="cell" onClick={() => go('/admin/import')}><Icon name="download" size="m" style={{ color: 'var(--text2)' }} /><span className="grow">Import guests</span><Icon name="chev-r" size="s" className="chev" /></button>
-            <button type="button" className="cell" onClick={() => go('/admin/audit')}><Icon name="history" size="m" style={{ color: 'var(--text2)' }} /><span className="grow">Audit log</span><Icon name="chev-r" size="s" className="chev" /></button>
-            <button type="button" className="cell" onClick={() => go('/admin/devices')}><Icon name="phone" size="m" style={{ color: 'var(--text2)' }} /><span className="grow">Devices</span><Icon name="chev-r" size="s" className="chev" /></button>
-            <button type="button" className="cell" onClick={() => go('/admin/counters')}><Icon name="settings" size="m" style={{ color: 'var(--text2)' }} /><span className="grow">Counters</span><Icon name="chev-r" size="s" className="chev" /></button>
+            {ADMIN_PAGES.map((pg) => (
+              <button key={pg.path} type="button" className="cell" onClick={() => go(pg.path)}>
+                <Icon name={pg.icon} size="m" style={{ color: 'var(--text2)' }} />
+                <span className="grow">{pg.label}</span>
+                <Icon name="chev-r" size="s" className="chev" />
+              </button>
+            ))}
           </Group>
         )}
 
-        {DEMO && (
-          <Group header="Demo tools" footer="Only shown while the app runs on demo data.">
-            <div className="cell"><span className="grow">Pretend there’s no signal</span><Switch on={p.demoOffline} onChange={(demoOffline) => { prefs.set({ demoOffline }); void checkOnline() }} label="Pretend offline" /></div>
-            <div className="cell">
-              <span className="grow">Security stage (Bengaluru)</span>
-              <Switch on={campus.securityStep} onChange={(securityStep) => { setCampus({ ...getCampus(), code: securityStep ? 'BLR' : 'VSKP', name: securityStep ? 'Bengaluru' : 'Visakhapatnam', securityStep }); prefs.set({ counter: null }); close() }} label="Security stage" />
-            </div>
-            <button type="button" className="cell" onClick={() => { prefs.set({ sessionExpired: true }); close() }}><span className="grow">Expire my session</span></button>
-            <button type="button" className="cell" onClick={() => void resetDemoData().then(close)}><span className="grow">Reset demo data</span></button>
-          </Group>
-        )}
+        {DEMO && <DemoTools onDone={close} />}
 
         {hasRole(s, 'admin') && (
           <Group header="Danger zone" footer="Clears every check-in for a fresh start, for example after a rehearsal. Registrations stay.">
-            <button type="button" className="cell" style={{ color: 'var(--bad-text)' }} onClick={() => go('/admin/flush')}>
+            <button type="button" className="cell" style={{ color: 'var(--bad-text)' }} onClick={() => go(FLUSH_PATH)}>
               <Icon name="alert" size="m" />
               <span className="grow">Flush all check-ins</span>
               <Icon name="chev-r" size="s" className="chev" />

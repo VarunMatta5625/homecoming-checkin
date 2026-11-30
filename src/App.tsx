@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, type ComponentType, type LazyExoticComponent } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AccountSheet } from './components/AccountSheet.tsx'
 import { TabBar } from './components/layout.tsx'
 import { Sprite } from './components/ui.tsx'
+import type { AdminPath } from './lib/adminPages.ts'
 import { hasRole } from './lib/types.ts'
 import { prefs } from './lib/prefs.ts'
 import { startSync } from './lib/sync.ts'
@@ -16,12 +17,14 @@ import { SignInScreen } from './screens/SignIn.tsx'
 import { AccessRemovedScreen } from './screens/AccessRemoved.tsx'
 
 // Screens people open less often load on demand. The service worker precaches every chunk, so they still work offline.
-const AuditScreen = lazy(() => import('./screens/Audit.tsx').then((m) => ({ default: m.AuditScreen })))
-const DevicesScreen = lazy(() => import('./screens/Devices.tsx').then((m) => ({ default: m.DevicesScreen })))
-const CountersScreen = lazy(() => import('./screens/Counters.tsx').then((m) => ({ default: m.CountersScreen })))
-const UsersScreen = lazy(() => import('./screens/Admin.tsx').then((m) => ({ default: m.UsersScreen })))
-const FlushScreen = lazy(() => import('./screens/Flush.tsx').then((m) => ({ default: m.FlushScreen })))
-const ImportScreen = lazy(() => import('./screens/Import.tsx').then((m) => ({ default: m.ImportScreen })))
+const ADMIN_SCREENS: Record<AdminPath, LazyExoticComponent<ComponentType>> = {
+  '/admin/users': lazy(() => import('./screens/Admin.tsx').then((m) => ({ default: m.UsersScreen }))),
+  '/admin/import': lazy(() => import('./screens/Import.tsx').then((m) => ({ default: m.ImportScreen }))),
+  '/admin/audit': lazy(() => import('./screens/Audit.tsx').then((m) => ({ default: m.AuditScreen }))),
+  '/admin/devices': lazy(() => import('./screens/Devices.tsx').then((m) => ({ default: m.DevicesScreen }))),
+  '/admin/counters': lazy(() => import('./screens/Counters.tsx').then((m) => ({ default: m.CountersScreen }))),
+  '/admin/flush': lazy(() => import('./screens/Flush.tsx').then((m) => ({ default: m.FlushScreen }))),
+}
 const GuestDetailScreen = lazy(() => import('./screens/GuestDetail.tsx').then((m) => ({ default: m.GuestDetailScreen })))
 const RegisterScreen = lazy(() => import('./screens/Register.tsx').then((m) => ({ default: m.RegisterScreen })))
 const ReviewScreen = lazy(() => import('./screens/Review.tsx').then((m) => ({ default: m.ReviewScreen })))
@@ -56,12 +59,10 @@ function Shell() {
         <Route path="/guest/:id" element={<GuestDetailScreen />} />
         {staff && <Route path="/stats" element={<StatsScreen />} />}
         {staff && <Route path="/stats/review" element={<ReviewScreen />} />}
-        {admin && <Route path="/admin/users" element={<UsersScreen />} />}
-        {admin && <Route path="/admin/import" element={<ImportScreen />} />}
-        {admin && <Route path="/admin/audit" element={<AuditScreen />} />}
-        {admin && <Route path="/admin/flush" element={<FlushScreen />} />}
-        {admin && <Route path="/admin/devices" element={<DevicesScreen />} />}
-        {admin && <Route path="/admin/counters" element={<CountersScreen />} />}
+        {admin && (Object.keys(ADMIN_SCREENS) as AdminPath[]).map((path) => {
+          const Screen = ADMIN_SCREENS[path]
+          return <Route key={path} path={path} element={<Screen />} />
+        })}
         <Route path="*" element={<Navigate to="/scan" replace />} />
       </Routes>
       </Suspense>
