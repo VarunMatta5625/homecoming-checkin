@@ -131,7 +131,8 @@ A long QA pass ran 100+ attack attempts against a Docker copy of the database (u
 5. **Turn on 2FA** on both Supabase accounts and on GitHub before real guest data goes in.
 6. **Real guest list import** per campus, then the final rehearsal: after it, run "Reset test activity" in `supabase/README.md` (deletes all scans and on-spot guests; refuses once `is_live` is true), then Admin, Audit log, "Clear the audit log".
 7. **Docs:** `README.md` needs a rewrite for the hub and stages; `docs/CODE_WALKTHROUGH.md` still describes the earlier single-project and check-in-only versions in places (for example `admin_set_gate_count` and the database check count).
-8. **Screens not built:** renaming counters or adding other kinds one by one; a pending-changes screen (decided not needed for now).
+8. **Hyderabad badge:** VSKP and BLR have a campus badge (`public/logos/campus-<CODE>.png`, cut from the brand sheets); HYD does not yet. Add `campus-HYD.png` and its code to `CAMPUS_BADGES` in `src/components/ui.tsx`. Until then HYD shows no badge. The sign-in screen uses the generic Homecoming wordmark (`homecoming-teal.png` and `-cream.png`; the source SVG sheets live outside the repo).
+9. **Screens not built:** renaming counters or adding other kinds one by one; a pending-changes screen (decided not needed for now).
 
 ## Event timeline
 

@@ -15,7 +15,7 @@ import { checkOnline } from '../lib/sync.ts'
 import { ui } from '../lib/ui.ts'
 import { hasRole } from '../lib/types.ts'
 import { DemoTools } from './DemoTools.tsx'
-import { Alert, Btn, Chip, Group, Icon, RadioList, Seg, Sheet, Switch } from './ui.tsx'
+import { Alert, Btn, CampusBadge, Chip, Group, Icon, RadioList, Seg, Sheet, Switch } from './ui.tsx'
 
 export function CounterPicker({ initial, onDone, onClose }: { initial: string | null; onDone: (code: string) => void; onClose: () => void }) {
   const [code, setCode] = useState(initial)
@@ -80,7 +80,7 @@ export function AccountSheet() {
 
         <Group>
           {HUB && (
-            <div className="cell"><span className="grow">Campus</span><span className="val">{campus.name}</span></div>
+            <div className="cell"><CampusBadge code={campus.code} size={32} /><span className="grow">Campus</span><span className="val">{campus.name}</span></div>
           )}
           {HUB && s.role === 'dev' && CAMPUSES.filter((c) => c.code !== campus.code).map((c) => (
             <button key={c.code} type="button" className="cell" style={{ color: 'var(--tint)' }} onClick={() => { setSwitchError(null); setSwitching(c.code) }}>

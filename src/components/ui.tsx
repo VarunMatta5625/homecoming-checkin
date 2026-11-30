@@ -22,15 +22,22 @@ export function Icon({ name, size, style, className }: { name: IconName; size?: 
   )
 }
 
+/** Campuses that have a badge in public/logos/campus-<CODE>.png. TODO: add HYD when its badge arrives. */
+const CAMPUS_BADGES = ['VSKP', 'BLR']
+
+/** The campus badge, or nothing for a campus that has none yet. */
+export function CampusBadge({ code, size }: { code: string; size: number }) {
+  if (!CAMPUS_BADGES.includes(code)) return null
+  return <img className="logo" src={'/logos/campus-' + code + '.png'} height={size} width={size} alt={code + ' Homecoming 2026'} />
+}
+
 export function Logo({ name, height }: { name: 'homecoming' | 'gitam'; height: number }) {
-  // The Homecoming badge is a round seal with its own white face, so one picture works on light and dark screens.
-  if (name === 'homecoming') return <img className="logo" src="/logos/homecoming.png" height={height} width={height} alt="Homecoming 2026" />
-  const w = 600 / 259
-  const alt = 'GITAM Deemed to be University'
+  // Each logo comes in a teal and a cream version; the stylesheet shows the one that suits the theme.
+  const [file, w, alt] = name === 'homecoming' ? ['homecoming', 1791 / 460, 'Homecoming 2026'] : ['gitam', 600 / 259, 'GITAM Deemed to be University']
   return (
     <>
-      <img className="logo logo-light" src={'/logos/' + name + '-teal.png'} height={height} width={Math.round(height * w)} alt={alt} />
-      <img className="logo logo-dark" src={'/logos/' + name + '-cream.png'} height={height} width={Math.round(height * w)} alt={alt} />
+      <img className="logo logo-light" src={'/logos/' + file + '-teal.png'} height={height} width={Math.round(height * w)} alt={alt} />
+      <img className="logo logo-dark" src={'/logos/' + file + '-cream.png'} height={height} width={Math.round(height * w)} alt={alt} />
     </>
   )
 }

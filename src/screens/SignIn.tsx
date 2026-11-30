@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { backend } from '../backend/index.ts'
 import type { CampusChoice, SignInResult } from '../backend/types.ts'
-import { Btn, Chip, Icon, Logo } from '../components/ui.tsx'
+import { Btn, CampusBadge, Chip, Icon, Logo } from '../components/ui.tsx'
 import { DEMO } from '../lib/config.ts'
 import { initials } from '../lib/format.ts'
 import { prefs } from '../lib/prefs.ts'
@@ -55,6 +55,7 @@ export function SignInScreen() {
         <div className="group" style={{ margin: '16px 0 0', width: '100%', textAlign: 'left' }}>
           {choices.map((c) => (
             <button key={c.code} type="button" className="cell" onClick={() => { prefs.set({ campusCode: c.code, session: c.session, sessionExpired: false }) }}>
+              <CampusBadge code={c.code} size={36} />
               <span className="grow">{c.name}</span>
               <Icon name="chev-r" size="s" className="chev" />
             </button>
@@ -90,7 +91,7 @@ export function SignInScreen() {
 
   return (
     <main className="screen notabs stack" style={{ alignItems: 'center', textAlign: 'center', padding: '56px 24px 0', gap: 10, minHeight: '100dvh' }}>
-      <Logo name="homecoming" height={132} />
+      <Logo name="homecoming" height={72} />
       <h1 className="lt" style={{ padding: '28px 0 0', fontSize: 30, lineHeight: '36px' }}>Welcome, volunteers</h1>
       <p className="t-body muted" style={{ margin: 0, maxWidth: 320 }}>Check guests in at the gate, even when the signal drops.</p>
       <div className="stack g2" style={{ width: '100%', marginTop: 28 }}>
