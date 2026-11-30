@@ -201,12 +201,20 @@ export function ScanScreen() {
   )
 }
 
+/** A whole code pasted or typed ("GH26-7K4Q") keeps only the part after the fixed prefix; a code has 5 characters after it. */
+function afterPrefix(value: string, prefix: string): string {
+  const clean = value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  return clean.length > 5 && clean.startsWith(prefix) ? clean.slice(prefix.length) : value
+}
+
 function CodeSheet({ onClose, onFound, onSearch }: { onClose: () => void; onFound: (f: Flow) => void; onSearch: () => void }) {
   const [text, setText] = useState('')
   const [err, setErr] = useState(false)
   const { passPrefix } = useCampus()
   const submit = async () => {
-    const code = normalizeCode(text, getCampus().passPrefix)
+    const prefix = getCampus().passPrefix
+    // The prefix is fixed on screen, so the box holds only what follows it.
+    const code = normalizeCode(prefix + text, prefix)
     if (!code) return setErr(true)
     const party = await db.parties.where('passCode').equals(code).first()
     onFound(party && !party.deletedAt ? { kind: 'guest', partyId: party.id, method: 'code' } : { kind: 'notfound', code })
@@ -218,7 +226,8 @@ function CodeSheet({ onClose, onFound, onSearch }: { onClose: () => void; onFoun
         <label className="stack" style={{ gap: 6 }}>
           <span className="t-cap muted">PASS CODE</span>
           <span className="codebox">
-            <input autoFocus value={text} onChange={(e) => { setText(e.target.value); setErr(false) }} placeholder={passPrefix + '-'} autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false} inputMode="text" aria-label="Pass code" />
+            <span className="codeprefix" aria-hidden="true">{passPrefix}-</span>
+            <input autoFocus value={text} onChange={(e) => { setText(afterPrefix(e.target.value, passPrefix)); setErr(false) }} placeholder="7K4Q" autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false} inputMode="text" aria-label={'Pass code after ' + passPrefix + '-'} />
           </span>
           {err && <span className="err-msg" style={{ padding: 0 }}><Icon name="alert" size="s" />Codes have at least 4 letters or numbers</span>}
           <span className="t-cap muted">Codes look like {passPrefix}-7K4Q</span>

@@ -56,6 +56,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 [data-theme="dark"] .logo-dark{display:block}
 .num{font-variant-numeric:tabular-nums}
 .codebox{display:flex;align-items:center;height:60px;border-radius:14px;background:var(--fill);padding:0 16px;box-shadow:inset 0 0 0 2px var(--tint)}
+.codeprefix{font-size:26px;font-weight:600;letter-spacing:3px;color:var(--text2);user-select:none;white-space:nowrap}
 .codebox input{border:0;background:transparent;outline:none;width:100%;font-size:26px;font-weight:600;letter-spacing:3px;text-transform:uppercase;color:var(--text)}
 .codebox input::placeholder{color:var(--text3);letter-spacing:1px;font-weight:500}
 .cell.err input::placeholder{color:var(--warn-text)}
