@@ -1,10 +1,10 @@
-import { HUB, HUB_KEY, HUB_URL } from '../lib/config.ts'
+import { CAMPUSES, HUB, HUB_KEY, HUB_URL } from '../lib/config.ts'
 import { prefs } from '../lib/prefs.ts'
 import type { OutboxItem, Party, PartyContact, PushResult, ScanEvent } from '../lib/types.ts'
 import type { GuestRow, PassRow } from '../lib/guestImport.ts'
 import type { AdminUser, AuditCursor, AuditPage, Backend, Cursors, DeviceRow, FlushPreview, FlushResult, ImportResult, Snapshot } from './types.ts'
 import { supabaseAuth } from './auth.ts'
-import { activeConn, sb } from './clients.ts'
+import { activeConn, campusClient, sb } from './clients.ts'
 import { fail, migrationFail, toCounter, toEvent, toParty, type Row } from './rows.ts'
 
 const PAGE = 1000
@@ -92,8 +92,21 @@ export const supabaseBackend: Backend = {
   },
 
   async saveUser(u) {
-    const { error } = await sb().rpc('admin_set_user', { p_email: u.email, p_name: u.name, p_role: u.role, p_active: u.active })
+    const args = { p_email: u.email, p_name: u.name, p_role: u.role, p_active: u.active }
+    const { error } = await sb().rpc('admin_set_user', args)
     if (error) fail(error)
+    // A dev works at every campus, and each campus keeps its own staff list, so a dev is saved at all of them. The person saving is
+    // a dev at each campus too, which is what lets them write there. Saving again retries the campuses that failed.
+    if (HUB && u.role === 'dev') {
+      const here = prefs.get().campusCode
+      const others = CAMPUSES.filter((c) => c.code !== here)
+      const results = await Promise.allSettled(others.map(async (c) => {
+        const { error: e } = await campusClient(c).rpc('admin_set_user', args)
+        if (e) throw new Error(e.message)
+      }))
+      const missed = others.filter((_, i) => results[i]!.status === 'rejected').map((c) => c.name)
+      if (missed.length) throw new Error('Saved here, but not at ' + missed.join(' and ') + '. Check your signal and press Save again, or switch to that campus and add them there.')
+    }
   },
 
   async importUsers(rows) {

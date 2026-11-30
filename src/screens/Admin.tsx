@@ -7,6 +7,7 @@ import { download, MAX_FILE_BYTES, readFileText } from '../lib/guestImport.ts'
 import { initials, plural, roleLabel } from '../lib/format.ts'
 import { checkUserList, userTemplateCsv } from '../lib/userImport.ts'
 import { useCampus } from '../lib/campus.ts'
+import { HUB } from '../lib/config.ts'
 import { prefs } from '../lib/prefs.ts'
 import type { Role } from '../lib/types.ts'
 
@@ -104,6 +105,7 @@ function EditUser({ init, all, onClose, onSaved }: { init: { user: AdminUser; is
         <div className="cell"><span className="grow">Active</span><Switch on={u.active} onChange={(active) => setU({ ...u, active })} label="Active" /></div>
       </Group>
       {locked && <div className="gh-f">Only a dev can change a dev.</div>}
+      {HUB && u.role === 'dev' && !locked && <div className="gh-f">A dev works at every campus, so they are saved at all of them.</div>}
       {error && <div className="err-msg"><Icon name="alert" size="s" />{error}</div>}
       <div className="px stack g2">
         <Btn disabled={!emailOk || locked} onClick={() => void save()}>Save</Btn>
