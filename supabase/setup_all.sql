@@ -1746,7 +1746,7 @@ begin
   return res;
 end $$;
 
-drop function admin_set_gate_count(int);
+drop function if exists admin_set_gate_count(int);
 
 -- ===== migrations/20261122000018_whoami_provider.sql =====
 -- Migration 18: whoami() no longer trusts user_metadata. A person can write their own user_metadata (supabase.auth.updateUser({ data })),

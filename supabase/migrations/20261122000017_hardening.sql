@@ -29,4 +29,4 @@ begin
   return res;
 end $$;
 
-drop function admin_set_gate_count(int);
+drop function if exists admin_set_gate_count(int);
