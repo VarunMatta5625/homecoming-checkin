@@ -35,3 +35,6 @@ supabase/campus.local/
 
 # local QA work (attack scripts, findings, runbooks) lives on the local qa/extensive branch only
 /qa/
+
+# files kept on the desktop only (old plans, one-off runbooks, previous notes)
+/_local/

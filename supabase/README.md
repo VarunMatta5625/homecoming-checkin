@@ -19,32 +19,28 @@ Database for the check-in app: schema, row-level security and the RPCs the app c
 | `migrations/20261122000011_delete_user.sql` | `admin_delete_user`: delete a switched-off person for good, only when no scan, registration, review or edit names them. `admin_list_users` also reports `canDelete`. A switched-off or removed account now gets "Your account is switched off or removed" from every sync call, which the app uses to sign that phone out. Safe to apply at any time |
 | `migrations/20261122000012_review_gates_devices.sql` | `resolve_review` now clears the duplicate flag (staff, reason required, same lock as `push_batch`, so phones pull it like any party change), `admin_set_gate_count` (admin sets 1 to 20 gate desks; extra desks are switched off, never deleted) and `admin_list_devices` (admin: phones that reported in, with the person's name). Safe to apply at any time: the earlier app calls none of them |
 | `migrations/20261122000013_audit_feed.sql` | The admin audit log: `audit_feed` is replaced by a paged, classified feed of audit rows plus check-ins, undos and resets, with no mobile numbers or raw rows, bulk imports collapsed to one line. `admin_clear_audit_log` starts the log afresh from now (stores `event_settings.audit_since`; deletes nothing; refused once `is_live`). Safe to apply at any time: neither app called the old `audit_feed` |
+| `migrations/20261122000014_stages_composition.sql` | Stages and who came: scans record alumnus, spouse and kids; each stage is capped by the one before (Security only where a campus has it, then Event check-in, then Dinner); `event_settings` gains the campus code, venue, schools and `security_step`; `get_settings`, `admin_raise_party`, `admin_set_counter_count`. Replaces migration 9's rules, works whether or not 9 ran. Apply with the matching app |
+| `migrations/20261122000015_hub_login.sql` | Sign-in through the hub project: `event_settings.hub_issuer`, and `whoami()` accepts only a token issued by the hub. The link from `staff_users` to the project's own `auth.users` is dropped. Safe at any time |
+| `migrations/20261122000016_import_users.sql` | `admin_import_users`: add or update many people in one all-or-nothing, audited call. Safe at any time |
 | `migrations/20261122000017_hardening.sql` | party_state is SELECT-only for signed-in users, `push_batch` refuses more than 200 items per call, `admin_set_gate_count` is dropped (use `admin_set_counter_count('gate', n)`). Safe to apply at any time: the current app calls none of the removed pieces |
 | `migrations/20261122000018_whoami_provider.sql` | `whoami()` accepts only hub accounts created through Google (server-set `app_metadata.provider`), not the user-writable `user_metadata.email_verified`. Closes finding 9. Safe to apply at any time: the app only offers Google sign-in |
 | `migrations/20261122000019_input_guards.sql` | A null guest list is refused (it used to slip past the check, and with replace on it retired every guest); heartbeat survives a phone with a very wrong clock, cuts long text, ignores negative counts and keeps 20 device rows per person; `update_party` refuses a blank or over-long name. Safe to apply at any time |
 
-| `runbook_sign_everyone_out.sql` | One-off SQL for the cutover: switch everyone off except one admin, with a saved restore statement. Not a migration |
+| `probe_campus.sql` | Read-only. Run it in a campus project's SQL editor to see which migrations (14 to 19) are applied, plus guest, scan and staff counts. Changes nothing |
 | `seed_admin.sql` | Your first admin (edit the email first) |
 | `seed_dev.sql` | Fake test accounts and 120 fake parties. Testing only |
-| `test/` | Docker harness that applies everything to a throwaway Postgres and runs 185 acceptance checks |
+| `test/` | Docker harness that applies everything to a throwaway Postgres and runs the acceptance checks (over 270) |
 
 When you add a function, end its migration with `revoke execute on function ... from public, anon;` and grant it to `authenticated` by name. Postgres lets everyone run a new function by default; the checks fail if one is open to the signed-out role.
 
-## Moving an existing project to check-in only
+## Moving an existing project forward
 
-Migrations 1 to 8 work with both the earlier app (entry and dinner) and the check-in-only app. **Migration 9 does not**: the server then refuses dinner scans. Migrations 10 to 13 only add things and are safe at any time.
+Run each missing migration in its own paste, in filename order (open the file, copy all, paste into the project's SQL editor, Run). Migrations 10 to 13 and 15 to 19 only add or replace functions, so they are safe at any time. Migration 9 refuses dinner scans and migration 14 changes the event log, so apply those two only with the matching app deployed.
 
-Instead of syncing every phone first, sign everyone out. The order:
-
-1. In the SQL editor, run `runbook_sign_everyone_out.sql` (it switches everyone off except one admin and gives you a statement to restore them). Switched-off accounts can no longer sync, so no dinner scan can reach the server after this.
-2. Run migrations `…09` to `…13` (each in its own run, in order).
-3. Merge `refactor/checkin-only` to `main`. Vercel deploys the check-in-only app.
-4. Sign in as the admin that stayed on and check scan, Stats, Users and the new Admin screens.
-5. When phones are to be set up (11 Dec), switch people back on: run the restore statement from step 1, or use Account, Users and roles.
-
-What phones do meanwhile: a phone on the check-in-only app signs itself out (with scans it never sent it asks first, and those scans are lost: they can't be sent any more). A phone still on the earlier app shows "Please sign in again", and signing in says "not on the list". Its update banner waits until nothing is pending, so a phone with stuck dinner scans may need "Sign out anyway" once.
-
-Migration 9 deletes nothing, so old dinner scans stay in the log. It is not reversible by a script: to go back, restore `party_state` and `_push_event` from migrations 1 and 8.
+1. Run `probe_campus.sql` in the project. The `m14_done` to `m19_done` columns say which are already there.
+2. Apply the missing ones in order, then run the probe again: every column you applied reads `true`.
+3. Migration 18 makes `whoami()` accept only hub accounts created through Google. Before it, check the hub (Authentication, Users) has no Email-provider users you still need.
+4. Migration 19 refuses guest names outside 2 to 200 characters and a badly formed email. Apply it after the app that enforces the same limits in its forms is live.
 
 ## Turn on the sign-up hook
 
