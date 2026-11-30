@@ -13,6 +13,10 @@ const scan = (over = {}) => ev(p.id, 'entry', 1, T0, { actorId: 'u1', deviceId: 
 const none = new Set<string>()
 
 describe('undoStatus', () => {
+  it('has nothing to undo for a scan the server refused', () => {
+    expect(undoStatus(scan({ refused: 'The alumnus is already counted' }), me('staff'), none, T0 + 1, here)).toBe('done')
+    expect(undoStatus(scan({ refused: 'x' }), me('volunteer'), none, T0 + 1, here)).toBe('done')
+  })
   it('lets a volunteer undo their own scan from this phone inside the window', () => {
     expect(undoStatus(scan(), me('volunteer'), none, T0 + W - 1, here)).toBe('open')
     expect(undoStatus(scan(), me('volunteer'), none, T0, here)).toBe('open')

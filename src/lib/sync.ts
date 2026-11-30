@@ -38,10 +38,15 @@ export async function flush() {
         net.set({ online: false })
         break
       }
-      await db.transaction('rw', db.outbox, async () => {
+      await db.transaction('rw', db.outbox, db.events, async () => {
         for (const r of results) {
-          if (r.status === 'rejected') await db.outbox.update(r.id, { lastError: r.reason })
-          else await db.outbox.delete(r.id)
+          if (r.status === 'rejected') {
+            await db.outbox.update(r.id, { lastError: r.reason })
+            await db.events.update(r.id, { refused: r.reason }) // stops counting on this phone; no-op for a guest row
+          } else {
+            await db.outbox.delete(r.id)
+            await db.events.update(r.id, { refused: null })
+          }
         }
       })
       prefs.set({ lastSyncAt: Date.now() })

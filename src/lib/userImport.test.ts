@@ -39,6 +39,26 @@ describe('checkUserList', () => {
     expect(r.lines.map((l) => [l.email, l.role, l.line])).toEqual([['ann@x.com', 'admin', 3], ['bob@x.com', 'staff', 4]])
     expect(userTemplateCsv('Bengaluru')).toMatch(/Adding people to Bengaluru/)
   })
+  it('reads every way a template can come back: CSV, tab paste from a sheet, semicolons, Excel BOM and CRLF', () => {
+    const rows = ['ann@x.com,Ann,admin', 'bob@x.com,Bob,staff']
+    const note = '# Adding people to Bengaluru. Role is volunteer, staff or admin; leave it empty.'
+    const head = ['Email', 'Name', 'Role (volunteer, staff or admin)']
+    const variants: Record<string, string> = {
+      csvQuoted: userTemplateCsv('Bengaluru') + rows.join('\r\n'),
+      tsvWithNote: [note, head.join('\t'), ...rows.map((r) => r.replaceAll(',', '\t'))].join('\n'),
+      tsvHeaderOnly: [head.join('\t'), ...rows.map((r) => r.replaceAll(',', '\t'))].join('\n'),
+      tsvNoHeader: rows.map((r) => r.replaceAll(',', '\t')).join('\n'),
+      semicolons: [head.join(';'), ...rows.map((r) => r.replaceAll(',', ';'))].join('\r\n'),
+      bomCrlf: String.fromCharCode(0xfeff) + ['Email,Name,"Role (volunteer, staff or admin)"', ...rows].join('\r\n') + '\r\n',
+    }
+    for (const [name, text] of Object.entries(variants)) {
+      const r = checkUserList(text, [], admin)
+      expect(r.lines.map((l) => [l.email, l.name, l.role, l.error]), name).toEqual([['ann@x.com', 'Ann', 'admin', undefined], ['bob@x.com', 'Bob', 'staff', undefined]])
+    }
+  })
+  it('keeps a name with a comma when the paste is tab separated', () => {
+    expect(checkUserList('a@x.com\tRao, Ann\tstaff', [], admin).lines[0]).toMatchObject({ email: 'a@x.com', name: 'Rao, Ann', role: 'staff' })
+  })
   it('refuses an empty list and one over the limit', () => {
     expect(checkUserList('  \n', [], admin).fileErrors).toHaveLength(1)
     expect(checkUserList(Array.from({ length: 501 }, (_, i) => 'p' + i + '@x.com').join('\n'), [], admin).fileErrors[0]).toMatch(/limit is 500/)

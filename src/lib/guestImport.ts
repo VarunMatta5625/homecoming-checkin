@@ -59,8 +59,10 @@ export const templateCsv = () => BOM + fields().map((f) => f.header).join(',') +
 /** Splits CSV text into rows of cells. Handles quotes, doubled quotes, line breaks inside quotes and , ; or tab as the separator. */
 export function parseCsv(text: string): string[][] {
   const t = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
-  const firstLine = t.split(/\r\n|\n|\r/, 1)[0] ?? ''
-  const sep = [',', ';', '\t'].map((c) => [c, firstLine.split(c).length] as const).sort((a, b) => b[1] - a[1])[0]![0]
+  // The separator is the one that splits the first real line into the most cells. Quoted text and # notes don't count.
+  const firstLine = t.split(/\r\n|\n|\r/).find((l) => l.trim() !== '' && !l.trimStart().replace(/^"/, '').startsWith('#')) ?? ''
+  const cells = (c: string) => { let n = 1; let q = false; for (const ch of firstLine) { if (ch === '"') q = !q; else if (ch === c && !q) n++ } return n }
+  const sep = ['\t', ';', ','].map((c) => [c, cells(c)] as const).sort((a, b) => b[1] - a[1])[0]![0]
   const rows: string[][] = []
   let row: string[] = []
   let cur = ''
@@ -142,7 +144,7 @@ function mobileProblem(raw: string): { digits: string } | { error: string } {
   let s = raw.trim()
   if (/^\d(\.\d+)?e\+?\d+$/i.test(s)) return { error: 'Excel has turned the mobile into ' + s + ' and lost digits. Set the Mobile column to Text, then type the numbers again.' }
   if (/^\d+\.0+$/.test(s)) s = s.replace(/\.0+$/, '')
-  if (!/^[+\d][\d\s()-]*$/.test(s)) return { error: 'The mobile “' + raw + '” has characters other than digits. Use 10 digits.' }
+  if (!/^[+\d(][+\d\s()-]*$/.test(s) || /\d[+]/.test(s)) return { error: 'The mobile “' + raw + '” has characters other than digits. Use 10 digits.' }
   const d = s.replace(/\D/g, '')
   const ok = d.length === 10 || (d.length === 11 && d.startsWith('0')) || (d.length === 12 && d.startsWith('91')) || (d.length === 14 && d.startsWith('0091'))
   if (!ok) return { error: 'The mobile “' + raw + '” needs 10 digits (with or without +91).' }

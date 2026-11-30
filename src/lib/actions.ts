@@ -5,7 +5,7 @@ import { newId, newPassCode, newQrToken } from './ids.ts'
 import { prefs } from './prefs.ts'
 import { kickSync, net, nextStamp } from './sync.ts'
 import type { Method, Parking, Party, PartyContact, ScanEvent, Session, Ynm } from './types.ts'
-import { DEFAULT_CAMPUS, getCampus, setCampus } from './campus.ts'
+import { getCampus } from './campus.ts'
 import { BUILTIN_COUNTERS } from './config.ts'
 import { countersStore } from './counters.ts'
 import { allowance, undoBlockedBy, STAGE_LABEL, whyNot } from './stage.ts'
@@ -30,9 +30,16 @@ type NewEvent = Pick<ScanEvent, 'partyId' | 'checkpoint' | 'action' | 'qty' | 'm
 
 const build = (e: NewEvent): ScanEvent => ({ id: newId(), clientAt: Date.now(), ...ctx(), ...e })
 
-/** Invariant 4: the event and its outbox row are written in ONE local transaction. The UI never waits on the network. */
-async function commit(events: ScanEvent[], party?: { party: Party; contact: PartyContact }) {
+/**
+ * Invariant 4: the event and its outbox row are written in ONE local transaction. The UI never waits on the network.
+ * `prepare` runs inside that same transaction, so its checks and the writes cannot be split by a second tap that arrives
+ * in between (two fast taps used to save two scans, or three undos of one scan). It returns the events to save, or none.
+ */
+async function commitWith(prepare: () => Promise<ScanEvent[]>, party?: { party: Party; contact: PartyContact }) {
+  let events: ScanEvent[] = []
   await db.transaction('rw', db.parties, db.events, db.outbox, async () => {
+    events = await prepare()
+    if (!events.length) return
     if (party) {
       await db.parties.add(party.party)
       await db.outbox.add({ id: party.party.id, type: 'party', payload: party, attempts: 0, createdAt: nextStamp() })
@@ -40,9 +47,11 @@ async function commit(events: ScanEvent[], party?: { party: Party; contact: Part
     await db.events.bulkAdd(events)
     await db.outbox.bulkAdd(events.map((e) => ({ id: e.id, type: 'event' as const, payload: e, attempts: 0, createdAt: nextStamp() })))
   })
-  if (net.get().online) kickSync()
+  if (events.length && net.get().online) kickSync()
   return events
 }
+
+const commit = (events: ScanEvent[], party?: { party: Party; contact: PartyContact }) => commitWith(async () => events, party)
 
 const passOf = (partyId: string, checkpoint: Checkpoint, who: Kinds, method: Method) =>
   build({ partyId, checkpoint, action: 'pass', qty: headsOf(who), alumnus: who.alumnus, spouse: who.spouse, kids: who.kids, method })
@@ -52,26 +61,33 @@ const passOf = (partyId: string, checkpoint: Checkpoint, who: Kinds, method: Met
  * The phone checks the stage caps against its own copy before it saves; the server checks again when the scan arrives.
  */
 export async function checkIn(partyId: string, who: Kinds | number, method: Method, checkpoint: Checkpoint = 'entry') {
-  const party = await db.parties.get(partyId)
-  if (!party) throw new Error('Unknown guest')
-  const kinds = typeof who === 'number' ? splitHeads(who, registeredKinds(party)) : who
-  const state = partyState(party, await db.events.where('partyId').equals(partyId).toArray())
-  const problem = whyNot(allowance(state, checkpoint, getCampus().securityStep), kinds)
-  if (problem) throw new Error(problem)
-  return (await commit([passOf(partyId, checkpoint, kinds, method)]))[0]!
+  ctx() // throws before anything is saved when this phone is not set up
+  const [saved] = await commitWith(async () => {
+    const party = await db.parties.get(partyId)
+    if (!party) throw new Error('Unknown guest')
+    const kinds = typeof who === 'number' ? splitHeads(who, registeredKinds(party)) : who
+    const state = partyState(party, await db.events.where('partyId').equals(partyId).toArray())
+    const problem = whyNot(allowance(state, checkpoint, getCampus().securityStep), kinds)
+    if (problem) throw new Error(problem)
+    return [passOf(partyId, checkpoint, kinds, method)]
+  })
+  return saved!
 }
 
 /** Undo = a compensating void event. The original row is never touched. */
 export async function voidEvent(original: ScanEvent, reason: string, method: Method = 'search') {
-  const party = await db.parties.get(original.partyId)
-  if (party) {
-    const state = partyState(party, await db.events.where('partyId').equals(original.partyId).toArray())
-    const later = undoBlockedBy(state, party, original)
-    if (later) throw new Error('Undo ' + STAGE_LABEL[later] + ' first')
-  }
-  const already = await db.events.where('partyId').equals(original.partyId).filter((e) => e.action === 'void' && e.voidsEventId === original.id).count()
-  if (already) return
-  await commit([build({ partyId: original.partyId, checkpoint: original.checkpoint, action: 'void', qty: 0, voidsEventId: original.id, reason, method })])
+  ctx()
+  await commitWith(async () => {
+    const party = await db.parties.get(original.partyId)
+    const mine = await db.events.where('partyId').equals(original.partyId).toArray()
+    // Already undone (a second tap): nothing to do. A void the server refused does not count, so the scan can be undone again.
+    if (mine.some((e) => e.action === 'void' && e.voidsEventId === original.id && !e.refused)) return []
+    if (party) {
+      const later = undoBlockedBy(partyState(party, mine), party, original)
+      if (later) throw new Error('Undo ' + STAGE_LABEL[later] + ' first')
+    }
+    return [build({ partyId: original.partyId, checkpoint: original.checkpoint, action: 'void', qty: 0, voidsEventId: original.id, reason, method })]
+  })
 }
 
 /** Staff reset: void every live check-in of one party, reason required. */
@@ -81,9 +97,11 @@ export async function resetEntry(partyId: string, reason: string) {
   if (!reason.trim()) throw new Error('A reason is required')
   // Latest stage first: the server will not undo a stage while the next one still counts those people.
   const rank: Record<Checkpoint, number> = { security: 0, entry: 1, dinner: 2 }
-  const live = liveEvents(await db.events.where('partyId').equals(partyId).toArray()).sort((a, b) => rank[b.checkpoint] - rank[a.checkpoint])
-  if (!live.length) return
-  await commit(live.map((o) => build({ partyId, checkpoint: o.checkpoint, action: 'void', qty: 0, voidsEventId: o.id, reason, method: 'staff' })))
+  ctx()
+  await commitWith(async () => {
+    const live = liveEvents(await db.events.where('partyId').equals(partyId).toArray()).sort((a, b) => rank[b.checkpoint] - rank[a.checkpoint])
+    return live.map((o) => build({ partyId, checkpoint: o.checkpoint, action: 'void', qty: 0, voidsEventId: o.id, reason, method: 'staff' }))
+  })
 }
 
 /** Admin: add spouses or kids to the registered party, with a reason. Needs signal; this phone's copy follows at once. */
@@ -183,7 +201,6 @@ export async function pendingCount() {
 /** Invariant 7: only called after the person has seen the unsynced warning and confirmed, or when the outbox is empty. */
 export async function signOutAndWipe() {
   await backend.signOut().catch(() => {})
-  prefs.set({ campusCode: null })
   await startOver(null)
 }
 
@@ -192,10 +209,8 @@ export async function switchCampus(code: string) {
   if ((await pendingCount()) > 0) throw new Error('Sync the scans on this phone first')
   const session = await backend.switchCampus?.(code)
   if (!session) throw new Error('You’re not on that campus’s list')
-  prefs.set({ campusCode: code })
-  setCampus(DEFAULT_CAMPUS)
   countersStore.set({ list: BUILTIN_COUNTERS })
-  await startOver(session)
+  await startOver(session, code)
 }
 
 /**
@@ -203,8 +218,10 @@ export async function switchCampus(code: string) {
  * nothing was waiting to sync, so the phone becomes theirs (they pick a counter and download the roster again).
  * Leaves the app first; the wipe can't hold the UI hostage if the local database is busy.
  */
-export async function startOver(session: Session | null) {
-  prefs.set({ session, sessionExpired: false, accessRemoved: false, counter: null, rosterAt: null, lastSyncAt: null, wipePending: true, partyCursor: 0, eventCursor: 0 })
+export async function startOver(session: Session | null, campusCode?: string) {
+  // Signed out: no campus either, so the next sign-in asks every campus. The campus change and the wipe flag go in one write,
+  // so nothing can sync the new campus's data into the old local copy. The campus name follows from the campusCode change (sync.ts).
+  prefs.set({ campusCode: session ? (campusCode ?? prefs.get().campusCode) : null, session, sessionExpired: false, accessRemoved: false, counter: null, rosterAt: null, lastSyncAt: null, wipePending: true, partyCursor: 0, eventCursor: 0 })
   await finishWipe()
 }
 

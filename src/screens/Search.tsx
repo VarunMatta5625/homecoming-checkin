@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ActionToast } from '../components/ActionToast.tsx'
+import { matchesQuery } from '../lib/search.ts'
 import { Screen } from '../components/layout.tsx'
 import { ResultFlow, type Flow } from '../components/ResultFlow.tsx'
 import { Btn, Chip, Icon, Sheet } from '../components/ui.tsx'
@@ -8,7 +9,6 @@ import { Wheel } from '../components/Wheel.tsx'
 import { schoolShort } from '../lib/config.ts'
 import { plural } from '../lib/format.ts'
 import { useRoster } from '../lib/hooks.ts'
-import type { Party } from '../lib/types.ts'
 import type { PartyState } from '../lib/state.ts'
 
 const LIMIT = 60
@@ -30,11 +30,8 @@ export function SearchScreen() {
 
   const results = useMemo(() => {
     if (!roster) return []
-    const needle = q.trim().toLowerCase()
-    const code = needle.replace(/[^a-z0-9]/g, '')
-    const hit = (p: Party) => !needle || p.nameLc.includes(needle) || (code.length >= 4 && p.passCode.toLowerCase().replace('-', '').includes(code))
     return roster.parties
-      .filter((p) => hit(p) && (batch === null || p.batchYear === batch))
+      .filter((p) => matchesQuery(p, q) && (batch === null || p.batchYear === batch))
       .filter((p) => !notIn || !roster.states.get(p.id)!.entered)
       .sort((a, b) => a.nameLc.localeCompare(b.nameLc))
   }, [roster, q, batch, notIn])
@@ -113,7 +110,7 @@ export function SearchScreen() {
         <BatchSheet
           years={years}
           current={batch}
-          count={(y) => (roster ? roster.parties.filter((p) => p.batchYear === y && (!q.trim() || p.nameLc.includes(q.trim().toLowerCase()))).length : 0)}
+          count={(y) => (roster ? roster.parties.filter((p) => p.batchYear === y && matchesQuery(p, q)).length : 0)}
           onClose={() => setWheel(false)}
           onPick={(y) => { setBatch(y); setWheel(false) }}
         />
