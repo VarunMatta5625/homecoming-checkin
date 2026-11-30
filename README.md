@@ -309,7 +309,6 @@ A React and TypeScript app that installs as a PWA, keeps its data in the phoneâ€
 
 Want the engineering detail?
 
-- [Code walkthrough](docs/CODE_WALKTHROUGH.md): architecture, data model, every module, the SQL and how to run it.
 - [Database setup](supabase/README.md): the schema, the security model and how to apply it.
 - [Project context](CONTEXT.md): decisions, history and what is still to do.
 

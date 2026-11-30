@@ -119,7 +119,7 @@ A long QA pass ran 100+ attack attempts against a Docker copy of the database (u
 - Blocked scans are not stored (events are real-world facts only), so Activity does not list them.
 - UI prefs and the session live in localStorage. Each account's last counter is remembered per phone, so the next sign-in skips the counter step.
 - The app version is `package.json` plus the short commit, shown in Account and sent with every heartbeat so a phone on an old build can be spotted.
-- Guest import: the browser checks the whole file first and nothing is sent while there are problems; the server checks again, in one transaction. "Replace" is refused once the event is live or any scan exists. `public/guest-list-guide.pdf` is made by `scripts/make_guest_guide.py` (keep its column table in step with `FIELDS` in `src/lib/guestImport.ts`).
+- Guest import: the browser checks the whole file first and nothing is sent while there are problems; the server checks again, in one transaction. "Replace" is refused once the event is live or any scan exists. `public/guest-list-guide.pdf` was made by `make_guest_guide.py` (keep its column table in step with `FIELDS` in `src/lib/guestImport.ts`).
 - Migration 14 supersedes migration 9 (check-in only) instead of deleting it, so a project that already ran 9 is fine.
 
 ## Open items
@@ -130,13 +130,17 @@ A long QA pass ran 100+ attack attempts against a Docker copy of the database (u
 4. **Invitations by email (not built):** a Supabase Edge Function per campus sending each guest their QR through the Gmail API. The credentials used in an earlier test were exposed in a chat: rotate them before any real send.
 5. **Turn on 2FA** on both Supabase accounts and on GitHub before real guest data goes in.
 6. **Real guest list import** per campus, then the final rehearsal: after it, run "Reset test activity" in `supabase/README.md` (deletes all scans and on-spot guests; refuses once `is_live` is true), then Admin, Audit log, "Clear the audit log".
-7. **Docs:** `README.md` needs a rewrite for the hub and stages; `docs/CODE_WALKTHROUGH.md` still describes the earlier single-project and check-in-only versions in places (for example `admin_set_gate_count` and the database check count).
+7. **Docs:** `README.md` needs a rewrite for the hub and stages; the old module walkthrough is no longer in the repo and described the earlier single-project and check-in-only versions (for example `admin_set_gate_count` and the database check count).
 8. **Hyderabad badge:** VSKP and BLR have a campus badge (`public/logos/campus-<CODE>.png`, cut from the brand sheets); HYD does not yet. Add `campus-HYD.png` and its code to `CAMPUS_BADGES` in `src/components/ui.tsx`. Until then HYD shows no badge. The sign-in screen uses the generic Homecoming wordmark (`homecoming-teal.png` and `-cream.png`; the source SVG sheets live outside the repo).
 9. **Screens not built:** renaming counters or adding other kinds one by one; a pending-changes screen (decided not needed for now).
 
 ## Event timeline
 
 Feature freeze 8 Dec. Version freeze and full rehearsal 9 Dec (about 10 phones, offline flapping). Code freeze and final guest import 10 Dec. Every volunteer phone installed, signed in online and roster downloaded 11 Dec. Set `is_live = true` on each campus's morning of 12 Dec.
+
+## Files kept off GitHub (this Mac only)
+
+The repository is kept lean on purpose. These live in the git-ignored `_local/` folder in the project directory (back it up; it is not in git): old plans and the cutover runbook (`MISSING_SCREENS.md`, `docs/MULTI_CAMPUS_PLAN.md`, `docs/DESIGN_BRIEF_MULTI_STAGE.md`, `supabase/runbook_sign_everyone_out.sql`), the earlier `CONTEXT.old.md`, the old `docs/CODE_WALKTHROUGH.md`, and the rehearsal tools in `scripts/`: `test_passes.py` (printable QR test sheets from a guests CSV), `make_guest_guide.py` (the guest-list guide PDF) and `gen_campus_seed.mjs` (the fake guests in `supabase/campus/*.sql` and test pass CSVs). Run them from `_local/scripts/`; they were written to run from `scripts/`, so copy them back there for a run. The attack scripts and findings of the QA pass are on the local branch `qa/extensive`.
 
 ## Rules to keep
 

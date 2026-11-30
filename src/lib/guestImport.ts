@@ -240,7 +240,7 @@ export function checkGuestFile(text: string): FileReport {
 
 // ---------- Pass list (export) ----------
 
-/** One guest in the pass list. The first twelve columns are the ones scripts/test_passes.py reads. */
+/** One guest in the pass list. The first twelve columns are the ones the rehearsal pass-sheet script reads. */
 export interface PassRow {
   pass_code: string
   qr_token: string
