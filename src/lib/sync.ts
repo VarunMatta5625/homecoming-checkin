@@ -129,7 +129,7 @@ async function refreshCampus() {
   }
 }
 
-async function syncCycle() {
+export async function syncCycle() {
   // Settings and counters are small and decide what the screens show, so they go before the roster download.
   void refreshCampus()
   void refreshCounters()

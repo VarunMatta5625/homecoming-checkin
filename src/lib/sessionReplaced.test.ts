@@ -11,7 +11,7 @@ vi.mock('../backend/index.ts', () => ({ backend: { pushBatch, ping: async () => 
 
 const { db } = await import('./db.ts')
 const { prefs } = await import('./prefs.ts')
-const { checkOnline } = await import('./sync.ts')
+const { net, syncCycle } = await import('./sync.ts')
 
 const ME = { actorId: '0b3b68f0-0000-4000-8000-000000000001', email: 'a@b.co', name: 'A', role: 'volunteer' as const }
 let clock = 1_800_000_000_000
@@ -22,13 +22,15 @@ async function addScan() {
   await db.events.put(e)
   await db.outbox.put({ id: e.id, type: 'event', payload: e, attempts: 0, createdAt: T0 })
 }
-const cycle = async () => { await checkOnline(); await new Promise((r) => setTimeout(r, 20)) }
+// One whole sync cycle, awaited: no sleeping, so a slow machine cannot make a test miss the end of it.
+const cycle = () => syncCycle()
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   clock += 60_000 // past the 10 s throttle of the previous test
   vi.setSystemTime(clock)
   order.length = 0
+  net.set({ online: true })
   pushBatch.mockClear()
   checkSession.mockReset()
   fetchChanges.mockClear()
