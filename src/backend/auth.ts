@@ -60,9 +60,22 @@ export async function sessionFromWhoami(): Promise<SignInResult> {
   return { rejectedEmail: email }
 }
 
+/** Set just before the browser leaves for Google; resume() reads it to tell a new sign-in from a phone that merely reopened the app. */
+const FRESH_KEY = 'gh26.freshSignIn'
+const FRESH_MS = 10 * 60000
+const freshSignIn = () => {
+  const at = Number(localStorage.getItem(FRESH_KEY))
+  localStorage.removeItem(FRESH_KEY)
+  return at > 0 && Date.now() - at < FRESH_MS
+}
+
+/** One account, one signed-in device: a new sign-in ends the account's other sessions. Best effort; the sign-in itself must not fail over it. */
+const endOtherSessions = () => authApi().signOut({ scope: 'others' }).catch(() => {})
+
 /** The sign-in half of the Backend: Google at the hub, then "which campus lists me?". */
 export const supabaseAuth = {
   async signInWithGoogle(): Promise<SignInResult> {
+    localStorage.setItem(FRESH_KEY, String(Date.now()))
     const { error } = await authApi().signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } })
     if (error) return { error: error.message }
     // The browser is on its way to Google. resume() finishes the job when it comes back.
@@ -71,7 +84,19 @@ export const supabaseAuth = {
 
   async resume(): Promise<SignInResult | null> {
     const { data } = await authApi().getSession()
-    return data.session ? sessionFromWhoami() : null
+    if (!data.session) return null
+    const fresh = freshSignIn()
+    const r = await sessionFromWhoami()
+    // Only a confirmed new sign-in of a listed person signs the other devices out.
+    if (fresh && ('session' in r || 'choose' in r)) await endOtherSessions()
+    return r
+  },
+
+  async checkSession() {
+    // getUser asks the auth server (a stored token alone proves nothing). A session another sign-in ended answers 403 session_not_found.
+    const { error } = await authApi().getUser()
+    if (!error) return 'ok' as const
+    return error.status === 403 && (error as { code?: string }).code === 'session_not_found' ? ('replaced' as const) : ('unknown' as const)
   },
 
   async signOut() {

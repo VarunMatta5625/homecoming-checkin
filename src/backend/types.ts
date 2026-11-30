@@ -116,6 +116,8 @@ export interface Backend {
   /** After a redirect back from Google: the session if there is one. */
   resume?(): Promise<SignInResult | null>
   signInDemo?(who: 'volunteer' | 'staff' | 'admin' | 'unlisted'): Promise<SignInResult>
+  /** Is this phone's login still the account's newest one? 'replaced': another device signed in since. 'unknown': no answer, so nothing changes. */
+  checkSession?(): Promise<'ok' | 'replaced' | 'unknown'>
   signOut(): Promise<void>
   fetchSnapshot(onProgress: (done: number, total: number) => void): Promise<Snapshot>
   /** Rows changed on the server since the cursors. */

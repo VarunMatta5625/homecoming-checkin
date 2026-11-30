@@ -19,10 +19,11 @@ export function SignInScreen() {
   const [choices, setChoices] = useState<CampusChoice[] | null>(null)
   // Back from Google with a session, asking the campuses about it. Shown only if it takes a moment.
   const [finding, setFinding] = useState(false)
+  const replaced = prefs.use().replaced
   const [error, setError] = useState<string | null>(returned === 'other' ? 'Google sign-in didn’t finish. Try again.' : null)
 
   const finish = (r: SignInResult) => {
-    if ('session' in r) prefs.set({ session: r.session, sessionExpired: false })
+    if ('session' in r) prefs.set({ session: r.session, sessionExpired: false, replaced: false })
     else if ('choose' in r) setChoices(r.choose)
     else if ('rejectedEmail' in r) setRejected(r.rejectedEmail)
     else setError(r.error)
@@ -54,7 +55,7 @@ export function SignInScreen() {
         <p className="t-body muted" style={{ margin: 0 }}>You can work at more than one campus. You can switch later from the Account menu.</p>
         <div className="group" style={{ margin: '16px 0 0', width: '100%', textAlign: 'left' }}>
           {choices.map((c) => (
-            <button key={c.code} type="button" className="cell" onClick={() => { prefs.set({ campusCode: c.code, session: c.session, sessionExpired: false }) }}>
+            <button key={c.code} type="button" className="cell" onClick={() => { prefs.set({ campusCode: c.code, session: c.session, sessionExpired: false, replaced: false }) }}>
               <CampusBadge code={c.code} size={36} />
               <span className="grow">{c.name}</span>
               <Icon name="chev-r" size="s" className="chev" />
@@ -101,6 +102,7 @@ export function SignInScreen() {
         </Btn>
         <span className="t-cap muted">Use your GITAM college account</span>
         {error && <div className="err-msg" style={{ justifyContent: 'center' }}><Icon name="alert" size="s" />{error}</div>}
+        {replaced && !error && <div className="note"><Icon name="info" size="m" style={{ color: 'var(--text2)' }} /><span>You were signed out because this account signed in on another device.</span></div>}
       </div>
 
       {DEMO && (

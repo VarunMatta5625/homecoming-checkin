@@ -133,9 +133,29 @@ async function syncCycle() {
   // Settings and counters are small and decide what the screens show, so they go before the roster download.
   void refreshCampus()
   void refreshCounters()
+  // Unsent scans go first: finding out the login was replaced removes this phone's token, and then nothing more can be sent.
   await flush()
+  if (await sessionReplaced()) return
   await pull()
   void heartbeat()
+}
+
+let checkedAt = 0
+const SESSION_CHECK_MS = 10000
+/** Another device signed in to this account: this phone is signed out (its scans were just sent, or wait for the next sign-in here). */
+async function sessionReplaced() {
+  const p = prefs.get()
+  if (!backend.checkSession || !p.session || p.wipePending || p.sessionExpired) return false
+  if (p.replaced) return true
+  if (Date.now() - checkedAt < SESSION_CHECK_MS) return false
+  checkedAt = Date.now()
+  try {
+    if ((await backend.checkSession()) !== 'replaced') return false
+  } catch {
+    return false
+  }
+  if (prefs.get().session) prefs.set({ replaced: true, sessionExpired: false })
+  return true
 }
 
 /** Signing in at (or switching to) a campus: show its name and a fresh online check at once, and fetch its settings now, not at the next ten-minute mark. */

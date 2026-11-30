@@ -14,6 +14,8 @@ export interface Prefs {
   sessionExpired: boolean
   /** The server says this account was switched off or removed. The phone signs out (it asks first when scans are unsent). */
   accessRemoved: boolean
+  /** This account signed in on another device, which signed this one out. Unsent scans stay until the person signs in again here. */
+  replaced: boolean
   /** When the roster was last downloaded or refreshed. Null until the first download finishes. */
   rosterAt: number | null
   lastSyncAt: number | null
@@ -38,6 +40,7 @@ const defaults: Prefs = {
   campusCode: null,
   sessionExpired: false,
   accessRemoved: false,
+  replaced: false,
   rosterAt: null,
   lastSyncAt: null,
   cameraAsked: false,

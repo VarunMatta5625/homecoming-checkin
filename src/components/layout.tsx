@@ -56,7 +56,7 @@ export function Banners({ className }: { className?: string }) {
 }
 
 /** Only the same person can resume: a different account would mix two people's unsynced changes. Returns an error text, or null. */
-async function resumeSession(r: SignInResult): Promise<string | null> {
+export async function resumeSession(r: SignInResult): Promise<string | null> {
   if ('error' in r) return r.error
   if ('rejectedEmail' in r) return 'That account isn’t on the list.'
   if ('choose' in r) return 'Sign out from the Account menu, then sign in again to choose a campus.'
@@ -68,7 +68,7 @@ async function resumeSession(r: SignInResult): Promise<string | null> {
     }
     return 'Sign in with ' + (prefs.get().session?.email ?? 'the same account') + ' to keep your saved changes.'
   }
-  prefs.set({ session: r.session, sessionExpired: false })
+  prefs.set({ session: r.session, sessionExpired: false, replaced: false })
   return null
 }
 

@@ -221,7 +221,7 @@ export async function switchCampus(code: string) {
 export async function startOver(session: Session | null, campusCode?: string) {
   // Signed out: no campus either, so the next sign-in asks every campus. The campus change and the wipe flag go in one write,
   // so nothing can sync the new campus's data into the old local copy. The campus name follows from the campusCode change (sync.ts).
-  prefs.set({ campusCode: session ? (campusCode ?? prefs.get().campusCode) : null, session, sessionExpired: false, accessRemoved: false, counter: null, rosterAt: null, lastSyncAt: null, wipePending: true, partyCursor: 0, eventCursor: 0 })
+  prefs.set({ campusCode: session ? (campusCode ?? prefs.get().campusCode) : null, session, sessionExpired: false, accessRemoved: false, replaced: session ? false : prefs.get().replaced, counter: null, rosterAt: null, lastSyncAt: null, wipePending: true, partyCursor: 0, eventCursor: 0 })
   await finishWipe()
 }
 

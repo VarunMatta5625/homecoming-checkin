@@ -84,7 +84,7 @@ Android phone over adb: `adb -s <ip:port> reverse tcp:5173 tcp:5173`, then open 
 
 - **Vercel:** one project, deployed from `main`. Production variables: `VITE_HUB_URL`, `VITE_HUB_KEY`, `VITE_CAMPUSES`. Preview deployments of other branches have none of them and will not build until they are added.
 - **Hub project:** Google provider on, Email provider off, Site URL and Redirect URLs list only the production address (plus `http://localhost:5173` for development). Add a preview address only while testing on it.
-- **Campus projects:** `event_settings.hub_issuer` is the hub's auth address; Third-Party Auth trusts the hub; migrations 1 to 19 applied on VSKP, BLR and HYD; **migration 20 (pass prefix) is not applied yet**: apply it at any time, in either order with the app (the app falls back to `GH26` until the setting is there).
+- **Campus projects:** `event_settings.hub_issuer` is the hub's auth address; Third-Party Auth trusts the hub; migrations 1 to 20 applied on VSKP, BLR and HYD (verified 30 Nov).
 - **Google Cloud:** one OAuth client for the hub. Publish the consent screen (Testing to In production) before real volunteers sign in; until then only listed test users can.
 - **Headers (`vercel.json`):** a Content-Security-Policy is sent in report-only mode (script, style, image, media, worker and connect sources limited to the app, `blob:`, and `*.supabase.co`). Switch it to enforcing (header name `Content-Security-Policy`) after checking camera scanning and the installed app on a real phone.
 
@@ -105,6 +105,7 @@ A long QA pass ran 100+ attack attempts against a Docker copy of the database (u
 
 - A volunteer's undo window uses the phone's own clock for scans made on that phone, so setting the clock back stretches it. Own scans only, still audited and still subject to next-stage ordering.
 - Re-signing in after a session expiry checks only the campus stored on the phone.
+- One account, one device: a new Google sign-in calls `signOut({scope:'others'})` at the hub (only on a confirmed fresh sign-in, flagged in localStorage before the redirect). Every sync cycle sends unsent scans first, then asks the hub (`getUser`, at most every 10 s) whether the session still exists. If another device replaced it, the phone shows "Signed in on another device": empty phones sign out and wipe, phones with unsent scans keep them until the person signs in again. Client-side only: an offline phone, or one whose token has not expired, keeps working at the campus until it reconnects. A person switched off is refused by every RPC and the phone shows "Your access was removed" within about 15 s of the next sync.
 - An admin can lower or switch off their own role (handing over admin to a second admin is intended; the last active admin is protected).
 - `admin_import_users` accepts a very long name (admin only).
 - Stats and the needs-review list are computed on each phone from its own copy of the roster. The roster hook loads every party and event and recomputes on each local change, which is fine for hundreds to a few thousand guests; rehearse with a realistic list.
