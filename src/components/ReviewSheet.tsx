@@ -3,7 +3,7 @@ import { REASONS_RESOLVE } from '../lib/config.ts'
 import { resolveReview } from '../lib/actions.ts'
 import { usePartyView } from '../lib/hooks.ts'
 import type { Party } from '../lib/types.ts'
-import { Btn, Group, Icon, Sheet } from './ui.tsx'
+import { Btn, ChipPick, Group, Icon, Sheet } from './ui.tsx'
 
 const line = (p: Party) => 'Batch of ' + p.batchYear + ' · ' + (p.course ?? 'no course') + ' · ••••' + p.mobileLast4
 
@@ -52,13 +52,7 @@ export function ReviewSheet({ partyId, onClose, onOpenGuest }: { partyId: string
         If they are different people, say why and the flag goes away on every phone. If it is the same person listed twice, open the guest and correct the check-in there.
       </p>
       <Group header="Reason · required">
-        <div className="fchips wrap" style={{ padding: 12 }}>
-          {REASONS_RESOLVE.map((r) => (
-            <button key={r} type="button" className={'fchip' + (reason === r ? ' on' : '')} aria-pressed={reason === r} onClick={() => setReason(r)}>
-              {r}
-            </button>
-          ))}
-        </div>
+        <ChipPick options={REASONS_RESOLVE} value={reason} onChange={setReason} />
       </Group>
       {error && <div className="err-msg"><Icon name="alert" size="s" />{error}</div>}
       <div className="px">

@@ -1,25 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { backend } from '../backend/index.ts'
 import type { AdminUser } from '../backend/types.ts'
-import { Alert, Btn, Chip, Group, Icon, NavBar, Seg, Sheet, Switch } from '../components/ui.tsx'
+import { Page } from '../components/layout.tsx'
+import { Alert, Btn, Chip, Group, Icon, Seg, Sheet, Switch } from '../components/ui.tsx'
 import { download, MAX_FILE_BYTES, readFileText } from '../lib/guestImport.ts'
 import { initials, plural, roleLabel } from '../lib/format.ts'
 import { checkUserList, userTemplateCsv } from '../lib/userImport.ts'
 import { useCampus } from '../lib/campus.ts'
 import { prefs } from '../lib/prefs.ts'
 import type { Role } from '../lib/types.ts'
-
-export function Page({ title, right, children }: { title: string; right?: React.ReactNode; children: React.ReactNode }) {
-  const navigate = useNavigate()
-  return (
-    <main className="screen" style={{ paddingTop: 0 }}>
-      <NavBar back="Back" onBack={() => (history.length > 1 ? navigate(-1) : navigate('/scan', { replace: true }))} title={title} right={right} />
-      <div style={{ height: 16 }} />
-      {children}
-    </main>
-  )
-}
 
 const BLANK: AdminUser = { email: '', name: '', role: 'volunteer', active: true }
 

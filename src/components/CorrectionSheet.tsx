@@ -4,7 +4,7 @@ import { fmtTime } from '../lib/format.ts'
 import { resetEntry } from '../lib/actions.ts'
 import { usePartyView } from '../lib/hooks.ts'
 import { prefs } from '../lib/prefs.ts'
-import { Btn, Group, Kv, ResultHead, Sheet } from './ui.tsx'
+import { Btn, ChipPick, Group, Kv, ResultHead, Sheet } from './ui.tsx'
 
 /** Staff only. A reset is a void event with a required reason, written to the audit log by the server. */
 export function CorrectionSheet({ partyId, onClose }: { partyId: string; onClose: () => void }) {
@@ -55,13 +55,7 @@ export function CorrectionSheet({ partyId, onClose }: { partyId: string; onClose
         The check-in is cleared and the party will need to check in again. Earlier records stay in the log.
       </p>
       <Group header="Reason · required">
-        <div className="fchips wrap" style={{ padding: 12 }}>
-          {REASONS_CORRECT.map((r) => (
-            <button key={r} type="button" className={'fchip' + (reason === r ? ' on' : '')} aria-pressed={reason === r} onClick={() => setReason(r)}>
-              {r}
-            </button>
-          ))}
-        </div>
+        <ChipPick options={REASONS_CORRECT} value={reason} onChange={setReason} />
       </Group>
       <div className="px">
         <Btn kind="destructive-fill" icon="wrench" disabled={!reason || busy || !state.entered} onClick={apply}>

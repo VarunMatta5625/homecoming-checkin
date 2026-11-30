@@ -8,7 +8,7 @@ import { flushPhrase, phraseMatches } from '../lib/flush.ts'
 import { ago, plural } from '../lib/format.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
 import { checkOnline } from '../lib/sync.ts'
-import { Page } from './Admin.tsx'
+import { Page } from '../components/layout.tsx'
 
 /** Admin, Danger zone: undo every check-in so everyone counts as not arrived again. Registrations stay. */
 export function FlushScreen() {

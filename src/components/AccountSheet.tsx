@@ -13,7 +13,7 @@ import { applyAppearance, prefs } from '../lib/prefs.ts'
 import { checkOnline } from '../lib/sync.ts'
 import { ui } from '../lib/ui.ts'
 import { hasRole } from '../lib/types.ts'
-import { Alert, Btn, Chip, Group, Icon, Seg, Sheet, Switch } from './ui.tsx'
+import { Alert, Btn, Chip, Group, Icon, RadioList, Seg, Sheet, Switch } from './ui.tsx'
 
 export function CounterPicker({ initial, onDone, onClose }: { initial: string | null; onDone: (code: string) => void; onClose: () => void }) {
   const [code, setCode] = useState(initial)
@@ -36,14 +36,7 @@ export function CounterPicker({ initial, onDone, onClose }: { initial: string | 
     >
       {groups.map(({ stage, counters }) => (
         <Group key={stage} header={STAGE_LABEL[stage]}>
-          <div role="radiogroup" aria-label={STAGE_LABEL[stage]}>
-            {activeCounters(counters).map((c) => (
-              <button key={c.code} type="button" className="cell" role="radio" aria-checked={code === c.code} onClick={() => setCode(c.code)}>
-                <span className="grow">{c.label}</span>
-                <span className={'radio' + (code === c.code ? ' on' : '')}>{code === c.code && <Icon name="check" size="s" />}</span>
-              </button>
-            ))}
-          </div>
+          <RadioList label={STAGE_LABEL[stage]} options={activeCounters(counters).map((c) => ({ value: c.code, label: c.label }))} value={code} onChange={setCode} />
         </Group>
       ))}
       <div className="t-cap muted px5">Your counter sets your stage and is saved with every scan.</div>

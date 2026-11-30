@@ -5,7 +5,7 @@ import { useCampus } from '../lib/campus.ts'
 import type { Counter } from '../lib/config.ts'
 import { activeCounters, getCounters, KIND_OF_STAGE, setCounters, useCounters } from '../lib/counters.ts'
 import { STAGE_LABEL, stagesOf } from '../lib/stage.ts'
-import { Page } from './Admin.tsx'
+import { Page } from '../components/layout.tsx'
 
 const MAX = 20
 

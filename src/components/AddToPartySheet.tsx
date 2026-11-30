@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { raiseParty } from '../lib/actions.ts'
 import { REASONS_RAISE } from '../lib/config.ts'
 import type { Party } from '../lib/types.ts'
-import { Btn, Group, Icon, Sheet, Stepper } from './ui.tsx'
+import { Btn, Group, Icon, RadioList, Sheet, Stepper } from './ui.tsx'
 
 /** Admin only: more spouses or kids than the guest list says. Always with a reason; the server records who and why. */
 export function AddToPartySheet({ party, onClose, onDone }: { party: Party; onClose: () => void; onDone: () => void }) {
@@ -37,14 +37,7 @@ export function AddToPartySheet({ party, onClose, onDone }: { party: Party; onCl
         <div className="cell"><span className="grow">Kids</span><Stepper value={kids} min={0} max={10 - party.extraKids} onChange={setKids} label="Kids to add" /></div>
       </Group>
       <Group header="Why? · required">
-        <div role="radiogroup" aria-label="Reason">
-          {REASONS_RAISE.map((r) => (
-            <button key={r} type="button" className="cell" role="radio" aria-checked={reason === r} onClick={() => setReason(r)}>
-              <span className="grow">{r}</span>
-              <span className={'radio' + (reason === r ? ' on' : '')}>{reason === r && <Icon name="check" size="s" />}</span>
-            </button>
-          ))}
-        </div>
+        <RadioList label="Reason" options={REASONS_RAISE} value={reason} onChange={setReason} />
       </Group>
       {error && <div className="err-msg"><Icon name="alert" size="s" />{error}</div>}
       <div className="px">

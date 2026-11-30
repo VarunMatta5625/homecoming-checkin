@@ -5,7 +5,7 @@ import { Banner, Btn, Empty, Group, Icon, Sheet } from '../components/ui.tsx'
 import { auditLine, clearPhraseMatches, CLEAR_PHRASE } from '../lib/audit.ts'
 import { counterLabel } from '../lib/counters.ts'
 import { fmtDateTime } from '../lib/format.ts'
-import { Page } from './Admin.tsx'
+import { Page } from '../components/layout.tsx'
 
 const TONE = {
   neutral: { background: 'var(--tint-bg)', color: 'var(--tint)' },

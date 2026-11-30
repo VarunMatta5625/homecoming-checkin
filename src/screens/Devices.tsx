@@ -7,7 +7,7 @@ import { counterLabel } from '../lib/counters.ts'
 import { deviceState } from '../lib/devices.ts'
 import { ago, initials, plural } from '../lib/format.ts'
 import { useNow } from '../lib/hooks.ts'
-import { Page } from './Admin.tsx'
+import { Page } from '../components/layout.tsx'
 
 /** Admin: the phones that have reported in. Each phone reports about every 15 seconds while it has signal. */
 export function DevicesScreen() {

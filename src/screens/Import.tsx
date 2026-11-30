@@ -6,7 +6,7 @@ import { DEMO } from '../lib/config.ts'
 import { fields, MAX_FILE_BYTES, checkGuestFile, download, passListCsv, readFileText, templateCsv, type FileReport } from '../lib/guestImport.ts'
 import { plural } from '../lib/format.ts'
 import { checkOnline } from '../lib/sync.ts'
-import { Page } from './Admin.tsx'
+import { Page } from '../components/layout.tsx'
 
 const SHOWN = 40
 

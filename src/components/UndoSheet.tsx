@@ -5,7 +5,7 @@ import { fmtTime } from '../lib/format.ts'
 import { STAGE_LABEL } from '../lib/stage.ts'
 import { voidEvent } from '../lib/actions.ts'
 import type { ScanEvent } from '../lib/types.ts'
-import { Btn, Group, Icon, Sheet } from './ui.tsx'
+import { Btn, Group, Icon, RadioList, Sheet } from './ui.tsx'
 
 /** Undo always asks for a reason and writes a compensating void event. */
 export function UndoSheet({ event, who, detail, onClose, onUndone }: { event: ScanEvent; who: string; detail: string; onClose: () => void; onUndone: () => void }) {
@@ -35,14 +35,7 @@ export function UndoSheet({ event, who, detail, onClose, onUndone }: { event: Sc
         <span className="t-sub muted">{fmtTime(event.clientAt)} · {counterLabel(event.counter)} · {detail}</span>
       </div>
       <Group header="Why are you undoing this? · required">
-        <div role="radiogroup" aria-label="Reason">
-          {REASONS_UNDO.map((r) => (
-            <button key={r} type="button" className="cell" role="radio" aria-checked={reason === r} onClick={() => setReason(r)}>
-              <span className="grow">{r}</span>
-              <span className={'radio' + (reason === r ? ' on' : '')}>{reason === r && <Icon name="check" size="s" />}</span>
-            </button>
-          ))}
-        </div>
+        <RadioList label="Reason" options={REASONS_UNDO} value={reason} onChange={setReason} />
       </Group>
       <Group header="Note (optional)">
         <label className="cell">

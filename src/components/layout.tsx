@@ -8,7 +8,7 @@ import { useSyncStatus } from '../lib/hooks.ts'
 import { prefs } from '../lib/prefs.ts'
 import { ui } from '../lib/ui.ts'
 import { hasRole } from '../lib/types.ts'
-import { Banner, Btn, Icon, SyncPill } from './ui.tsx'
+import { Banner, Btn, Icon, NavBar, SyncPill } from './ui.tsx'
 import type { SignInResult } from '../backend/types.ts'
 import type { IconName } from './sprite.ts'
 
@@ -110,6 +110,18 @@ export function Screen({ title, children, topRow = true }: { title?: string; chi
       {topRow && <TopRow />}
       <Banners />
       {title && <h1 className="lt">{title}</h1>}
+      {children}
+    </main>
+  )
+}
+
+/** A pushed admin page: back bar and title, no tab row. */
+export function Page({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
+  const navigate = useNavigate()
+  return (
+    <main className="screen" style={{ paddingTop: 0 }}>
+      <NavBar back="Back" onBack={() => (history.length > 1 ? navigate(-1) : navigate('/scan', { replace: true }))} title={title} right={right} />
+      <div style={{ height: 16 }} />
       {children}
     </main>
   )

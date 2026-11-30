@@ -94,6 +94,36 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boo
   return <button type="button" role="switch" aria-checked={on} aria-label={label} className={'switch' + (on ? ' on' : '')} onClick={() => onChange(!on)} />
 }
 
+/** One choice from a short list, as rows with a radio dot. Used for reasons and counters. */
+export function RadioList({ options, value, onChange, label }: { options: (string | { value: string; label: string })[]; value: string | null; onChange: (v: string) => void; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label}>
+      {options.map((o) => {
+        const { value: v, label: text } = typeof o === 'string' ? { value: o, label: o } : o
+        return (
+          <button key={v} type="button" className="cell" role="radio" aria-checked={value === v} onClick={() => onChange(v)}>
+            <span className="grow">{text}</span>
+            <span className={'radio' + (value === v ? ' on' : '')}>{value === v && <Icon name="check" size="s" />}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** The same choice as a wrapping row of chips, for a few short words. */
+export function ChipPick({ options, value, onChange }: { options: string[]; value: string | null; onChange: (v: string) => void }) {
+  return (
+    <div className="fchips wrap" style={{ padding: 12 }}>
+      {options.map((o) => (
+        <button key={o} type="button" className={'fchip' + (value === o ? ' on' : '')} aria-pressed={value === o} onClick={() => onChange(o)}>
+          {o}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function SyncPill({ status, cam }: { status: SyncStatus; cam?: boolean }) {
   const { online, syncing, pending, failed } = status
   let cls = 'online'
