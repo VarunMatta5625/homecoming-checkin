@@ -1,4 +1,4 @@
-import { SCHOOLS } from '../lib/config.ts'
+import { PASS_PREFIX, SCHOOLS } from '../lib/config.ts'
 import type { Parking, Party, ScanEvent, Ynm } from '../lib/types.ts'
 
 /** Deterministic fake roster and event history for demo mode. No real attendee data. */
@@ -15,7 +15,7 @@ function rng(seed: number) {
 
 const ALPHA = '23456789ABCDEFGHJKMNPQRSTVWXYZ'
 const tokenFrom = (r: () => number) => Array.from({ length: 22 }, () => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[Math.floor(r() * 64)]).join('')
-const codeFrom = (r: () => number) => 'GH26-' + Array.from({ length: 5 }, () => ALPHA[Math.floor(r() * ALPHA.length)]).join('')
+const codeFrom = (r: () => number) => PASS_PREFIX + '-' + Array.from({ length: 5 }, () => ALPHA[Math.floor(r() * ALPHA.length)]).join('')
 
 interface Named {
   id: string

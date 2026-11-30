@@ -24,11 +24,16 @@ export const HUB = !!HUB_URL && !!HUB_KEY && CAMPUSES.length > 0
 export const LIVE = import.meta.env.VITE_DEMO !== 'true' && (HUB || (!!SUPABASE_URL && !!SUPABASE_KEY))
 export const DEMO = !LIVE
 export const APP_VERSION = __APP_VERSION__
-export const EVENT_NAME = 'Homecoming 2026'
+export const BUILD_DATE = new Date(__BUILD_DATE__)
+/** The one place the event's year lives. The names below follow from it; the server's event_settings row overrides them per campus. */
+export const EVENT_YEAR = 2026
+export const EVENT_NAME = 'Homecoming ' + EVENT_YEAR
+/** What passes start with: GH26-7K4Q is the code, GH26:token is the QR text. */
+export const PASS_PREFIX = 'GH' + String(EVENT_YEAR).slice(2)
 /** Volunteer undo window. The server (push_batch) allows 120 s, so 60 s here is always accepted. */
 export const UNDO_WINDOW_S = 60
 export const MIN_BATCH_YEAR = 1984
-export const MAX_BATCH_YEAR = 2026
+export const MAX_BATCH_YEAR = EVENT_YEAR
 export const MAX_CHILDREN = 6
 
 export interface Counter {

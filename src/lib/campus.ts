@@ -1,4 +1,4 @@
-import { EVENT_NAME, MAX_BATCH_YEAR, MIN_BATCH_YEAR, SCHOOLS } from './config.ts'
+import { EVENT_NAME, MAX_BATCH_YEAR, MIN_BATCH_YEAR, PASS_PREFIX, SCHOOLS } from './config.ts'
 import { createStore } from './store.ts'
 
 /** What differs between campuses. The server's event_settings row is the truth (get_settings); this is its copy on the phone. */
@@ -13,6 +13,8 @@ export interface Campus {
   minBatchYear: number
   maxBatchYear: number
   schools: string[]
+  /** What this campus's pass codes and QR text start with (GH26). */
+  passPrefix: string
 }
 
 /** Used until the first sync, and in demo mode. Same values the app had before campuses existed. */
@@ -26,6 +28,7 @@ export const DEFAULT_CAMPUS: Campus = {
   minBatchYear: MIN_BATCH_YEAR,
   maxBatchYear: MAX_BATCH_YEAR,
   schools: SCHOOLS,
+  passPrefix: PASS_PREFIX,
 }
 
 export const campusStore = createStore<{ campus: Campus }>({ campus: DEFAULT_CAMPUS }, 'gh26.campus')
@@ -50,6 +53,7 @@ export function setCampus(raw: Partial<Campus> | null | undefined) {
       minBatchYear: Number.isInteger(min) && min > 1900 ? min : d.minBatchYear,
       maxBatchYear: Number.isInteger(max) && max >= min ? max : d.maxBatchYear,
       schools,
+      passPrefix: typeof raw.passPrefix === 'string' && /^[A-Z0-9]{2,6}$/.test(raw.passPrefix) ? raw.passPrefix : d.passPrefix,
     },
   })
 }

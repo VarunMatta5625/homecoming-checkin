@@ -11,6 +11,7 @@ import { counterLabel } from '../lib/counters.ts'
 import { db } from '../lib/db.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
 import { plural } from '../lib/format.ts'
+import { getCampus, useCampus } from '../lib/campus.ts'
 import { normalizeCode, parseQr, qrPayload } from '../lib/ids.ts'
 import { leaveLayers } from '../lib/layers.ts'
 import { prefs } from '../lib/prefs.ts'
@@ -53,7 +54,7 @@ export function ScanScreen() {
   const last = useRef<{ text: string; at: number }>({ text: '', at: 0 })
 
   const lookup = useCallback(async (text: string) => {
-    const token = parseQr(text)
+    const token = parseQr(text, getCampus().passPrefix)
     if (!token) return setFlow({ kind: 'unrec' })
     const party = await db.parties.where('qrToken').equals(token).first()
     setFlow(party && !party.deletedAt ? { kind: 'guest', partyId: party.id, method: 'qr' } : { kind: 'notfound' })
@@ -203,8 +204,9 @@ export function ScanScreen() {
 function CodeSheet({ onClose, onFound, onSearch }: { onClose: () => void; onFound: (f: Flow) => void; onSearch: () => void }) {
   const [text, setText] = useState('')
   const [err, setErr] = useState(false)
+  const { passPrefix } = useCampus()
   const submit = async () => {
-    const code = normalizeCode(text)
+    const code = normalizeCode(text, getCampus().passPrefix)
     if (!code) return setErr(true)
     const party = await db.parties.where('passCode').equals(code).first()
     onFound(party && !party.deletedAt ? { kind: 'guest', partyId: party.id, method: 'code' } : { kind: 'notfound', code })
@@ -216,10 +218,10 @@ function CodeSheet({ onClose, onFound, onSearch }: { onClose: () => void; onFoun
         <label className="stack" style={{ gap: 6 }}>
           <span className="t-cap muted">PASS CODE</span>
           <span className="codebox">
-            <input autoFocus value={text} onChange={(e) => { setText(e.target.value); setErr(false) }} placeholder="GH26-" autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false} inputMode="text" aria-label="Pass code" />
+            <input autoFocus value={text} onChange={(e) => { setText(e.target.value); setErr(false) }} placeholder={passPrefix + '-'} autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false} inputMode="text" aria-label="Pass code" />
           </span>
           {err && <span className="err-msg" style={{ padding: 0 }}><Icon name="alert" size="s" />Codes have at least 4 letters or numbers</span>}
-          <span className="t-cap muted">Codes look like GH26-7K4Q</span>
+          <span className="t-cap muted">Codes look like {passPrefix}-7K4Q</span>
         </label>
         <Btn type="submit">Look up guest</Btn>
         <Btn kind="plain" onClick={onSearch}>Search by name instead</Btn>
@@ -234,7 +236,7 @@ function SimPanel({ onScan }: { onScan: (text: string) => void }) {
   // Live, so the buttons follow the roster even if it was still downloading or got replaced after this screen opened.
   const list = useLiveQuery(async () => {
     const ids: [string, string][] = [['g2', 'Sameer · check in'], ['g10', 'Deepa · maybe'], ['g1', 'Priya · already in']]
-    const out = await Promise.all(ids.map(async ([id, label]) => ({ label, text: qrPayload((await db.parties.get(id))?.qrToken ?? 'x') })))
+    const out = await Promise.all(ids.map(async ([id, label]) => ({ label, text: qrPayload((await db.parties.get(id))?.qrToken ?? 'x', getCampus().passPrefix) })))
     return [...out, { label: 'Unknown QR', text: 'https://example.com/pay' }]
   }, [])
   if (!list) return null

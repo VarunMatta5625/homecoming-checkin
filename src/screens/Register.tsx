@@ -260,7 +260,7 @@ function PassView({ party, at, offline, onAgain }: { party: Party; at: number; o
         <p className="t-sub muted" style={{ margin: 0 }}>Batch of {party.batchYear} · {party.course}</p>
       </div>
       <div className="card stack" style={{ margin: '16px 40px 0', padding: 16, alignItems: 'center', gap: 12, boxShadow: 'var(--shadow)' }}>
-        <Qr text={qrPayload(party.qrToken)} label={'QR pass for ' + party.leadName} />
+        <Qr text={qrPayload(party.qrToken, getCampus().passPrefix)} label={'QR pass for ' + party.leadName} />
         <div className="stack" style={{ alignItems: 'center' }}>
           <span className="t-cap muted">PASS CODE</span>
           <span style={{ fontSize: 26, fontWeight: 700, letterSpacing: 3 }}>{party.passCode}</span>

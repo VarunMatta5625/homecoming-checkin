@@ -136,7 +136,7 @@ export interface RegisterInput {
 
 async function uniquePassCode() {
   for (;;) {
-    const code = newPassCode()
+    const code = newPassCode(getCampus().passPrefix)
     if (!(await db.parties.where('passCode').equals(code).count())) return code
   }
 }

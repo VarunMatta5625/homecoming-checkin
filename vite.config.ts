@@ -32,7 +32,7 @@ export default defineConfig(({ mode }) => {
     demoBundled = env.VITE_DEMO === 'true'
   }
   return {
-    define: { __APP_VERSION__: JSON.stringify(appVersion()), __DEMO_BUNDLED__: JSON.stringify(demoBundled) },
+    define: { __APP_VERSION__: JSON.stringify(appVersion()), __DEMO_BUNDLED__: JSON.stringify(demoBundled), __BUILD_DATE__: JSON.stringify(new Date().toISOString()) },
     plugins: [
       react(),
       mode === 'phone' && basicSsl(),

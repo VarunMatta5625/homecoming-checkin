@@ -25,6 +25,7 @@ Database for the check-in app: schema, row-level security and the RPCs the app c
 | `migrations/20261122000017_hardening.sql` | party_state is SELECT-only for signed-in users, `push_batch` refuses more than 200 items per call, `admin_set_gate_count` is dropped (use `admin_set_counter_count('gate', n)`). Safe to apply at any time: the current app calls none of the removed pieces |
 | `migrations/20261122000018_whoami_provider.sql` | `whoami()` accepts only hub accounts created through Google (server-set `app_metadata.provider`), not the user-writable `user_metadata.email_verified`. Closes finding 9. Safe to apply at any time: the app only offers Google sign-in |
 | `migrations/20261122000019_input_guards.sql` | A null guest list is refused (it used to slip past the check, and with replace on it retired every guest); heartbeat survives a phone with a very wrong clock, cuts long text, ignores negative counts and keeps 20 device rows per person; `update_party` refuses a blank or over-long name. Safe to apply at any time |
+| `migrations/20261122000020_event_settings_pass_prefix.sql` | The pass prefix (default `GH26`) becomes a setting next to the event name and the batch years: the pass-code generator reads it and `get_settings` returns it. Safe at any time; the app falls back to `GH26` until it has the setting |
 
 | `probe_campus.sql` | Read-only. Run it in a campus project's SQL editor to see which migrations (14 to 19) are applied, plus guest, scan and staff counts. Changes nothing |
 | `seed_admin.sql` | Your first admin (edit the email first) |
@@ -35,9 +36,9 @@ When you add a function, end its migration with `revoke execute on function ... 
 
 ## Moving an existing project forward
 
-Run each missing migration in its own paste, in filename order (open the file, copy all, paste into the project's SQL editor, Run). Migrations 10 to 13 and 15 to 19 only add or replace functions, so they are safe at any time. Migration 9 refuses dinner scans and migration 14 changes the event log, so apply those two only with the matching app deployed.
+Run each missing migration in its own paste, in filename order (open the file, copy all, paste into the project's SQL editor, Run). Migrations 10 to 13, 15 to 18 and 20 only add or replace functions, so they are safe at any time. Migration 9 refuses dinner scans and migration 14 changes the event log, so apply those two only with the matching app deployed.
 
-1. Run `probe_campus.sql` in the project. The `m14_done` to `m19_done` columns say which are already there.
+1. Run `probe_campus.sql` in the project. The `m14_done` to `m20_done` columns say which are already there.
 2. Apply the missing ones in order, then run the probe again: every column you applied reads `true`.
 3. Migration 18 makes `whoami()` accept only hub accounts created through Google. Before it, check the hub (Authentication, Users) has no Email-provider users you still need.
 4. Migration 19 refuses guest names outside 2 to 200 characters and a badly formed email. Apply it after the app that enforces the same limits in its forms is live.

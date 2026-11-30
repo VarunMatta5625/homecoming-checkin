@@ -1,5 +1,6 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { EVENT_NAME } from '../lib/config.ts'
 import { useLayer } from '../lib/layers.ts'
 import { useSheetDrag } from '../lib/sheetDrag.ts'
 import { mmss, parkingLabel } from '../lib/format.ts'
@@ -28,12 +29,12 @@ const CAMPUS_BADGES = ['VSKP', 'BLR']
 /** The campus badge, or nothing for a campus that has none yet. */
 export function CampusBadge({ code, size }: { code: string; size: number }) {
   if (!CAMPUS_BADGES.includes(code)) return null
-  return <img className="logo" src={'/logos/campus-' + code + '.png'} height={size} width={size} alt={code + ' Homecoming 2026'} />
+  return <img className="logo" src={'/logos/campus-' + code + '.png'} height={size} width={size} alt={code + ' ' + EVENT_NAME} />
 }
 
 export function Logo({ name, height }: { name: 'homecoming' | 'gitam'; height: number }) {
   // Each logo comes in a teal and a cream version; the stylesheet shows the one that suits the theme.
-  const [file, w, alt] = name === 'homecoming' ? ['homecoming', 1791 / 460, 'Homecoming 2026'] : ['gitam', 600 / 259, 'GITAM Deemed to be University']
+  const [file, w, alt] = name === 'homecoming' ? ['homecoming', 1791 / 460, EVENT_NAME] : ['gitam', 600 / 259, 'GITAM Deemed to be University']
   return (
     <>
       <img className="logo logo-light" src={'/logos/' + file + '-teal.png'} height={height} width={Math.round(height * w)} alt={alt} />

@@ -972,3 +972,23 @@ begin
   perform _back();
   raise notice 'MIGRATION 19 CHECKS PASSED';
 end $t$;
+
+-- Migration 20: the pass prefix is a setting.
+do $t$
+declare s jsonb; r jsonb; e text;
+begin
+  perform _as('volunteer1@homecoming.test'); s := get_settings(); perform _back();
+  perform _ok(s->>'passPrefix' = 'GH26', 'get_settings gives the pass prefix (GH26 until it is changed)');
+  e := _try($q$update event_settings set pass_prefix = 'gh 26'$q$);
+  perform _ok(e like '%pass_prefix%', 'a prefix with lowercase letters or spaces is refused');
+  update event_settings set pass_prefix = 'HC27';
+  perform _as('admin@homecoming.test');
+  r := admin_import_guests('prefix.csv', jsonb_build_array(jsonb_build_object('name', 'Prefix Guest', 'batchYear', 2001, 'school', 'School of Law',
+    'department', 'Law', 'course', 'LL.B', 'mobile', '+91 9000020001', 'email', 'prefix.guest@example.com', 'spouse', 'no', 'children', 0, 'parking', 'none')), false);
+  perform _back();
+  perform _ok((select pass_code ~ '^HC27-[2-9A-HJKMNP-TV-Z]{5}$' from parties where lead_name = 'Prefix Guest'), 'new pass codes start with the configured prefix');
+  perform _as('volunteer1@homecoming.test'); s := get_settings(); perform _back();
+  perform _ok(s->>'passPrefix' = 'HC27', 'get_settings follows a changed prefix');
+  update event_settings set pass_prefix = 'GH26';
+  raise notice 'MIGRATION 20 CHECKS PASSED';
+end $t$;

@@ -14,7 +14,7 @@ guests.csv comes from the Supabase SQL editor (download the result as CSV):
 The sheets carry live QR tokens for the hosted database. Keep them out of the repo (test-passes/ and *.csv are gitignored).
 """
 
-import sys, csv, secrets
+import os, sys, csv, secrets
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from reportlab.graphics.barcode import qr
@@ -25,6 +25,8 @@ W, H = A4
 M = 26
 CW, CH = (W - 2*M) / 2, (H - 2*M) / 2
 ALPHA = '23456789ABCDEFGHJKMNPQRSTVWXYZ'
+# What the event's passes start with (event_settings.pass_prefix). Valid passes read it from each pass code; the invalid ones use this.
+PREFIX = os.environ.get('PASS_PREFIX', 'GH26')
 
 def draw_qr(c, text, x, y, size):
     w = qr.QrCodeWidget(text, barLevel='M')
@@ -67,7 +69,7 @@ def valid(rows, out, campus=''):
         x, y = slot(n % 4)
         card_frame(c, x, y)
         size = 150
-        draw_qr(c, 'GH26:' + r['qr_token'], x + (CW-size)/2, y + CH - 22 - size, size)
+        draw_qr(c, r['pass_code'].split('-')[0] + ':' + r['qr_token'], x + (CW-size)/2, y + CH - 22 - size, size)
         centered(c, x, y + CH - 22 - size - 18, r['pass_code'], 'Helvetica-Bold', 17)
         centered(c, x, y + CH - 22 - size - 40, r['lead_name'], 'Helvetica-Bold', 13)
         spouse, kids, size_ = r['spouse'], int(r['children']), int(r['party_size'])
@@ -94,7 +96,7 @@ def invalid(out):
     items = []
     for _ in range(4):
         tok = ''.join(secrets.choice('ABCDEFGHJKMNPQRSTVWXYZabcdefghjkmnpqrstvwxyz23456789-_') for _ in range(22))
-        items.append(('GH26:' + tok, 'GH26 token not in database', 'Pass not found', 'Unknown pass'))
+        items.append((PREFIX + ':' + tok, PREFIX + ' token not in database', 'Pass not found', 'Unknown pass'))
     items += [
         ('https://example.com/pay', 'Website link', 'Not a Homecoming pass', 'Unrecognised QR code'),
         ('upi://pay?pa=shop@upi&pn=Test%20Shop&am=100', 'Payment (UPI) code', 'Not a Homecoming pass', 'Unrecognised QR code'),

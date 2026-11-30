@@ -40,7 +40,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   const { session, rosterAt } = prefs.use()
   const view = usePartyView(flow.kind === 'guest' ? flow.partyId : null)
   const stage = useStage()
-  const { securityStep } = useCampus()
+  const { securityStep, passPrefix } = useCampus()
   const [picked, setPicked] = useState<Kinds | null>(null)
   const [busy, setBusy] = useState(false)
   const [checking, setChecking] = useState<'idle' | 'busy' | 'still'>('idle')
@@ -168,7 +168,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
         <>
           <ResultHead kind="bad" icon="alert" label="Not a Homecoming pass" sub="Unrecognised QR code" />
           <p className="t-body px5" style={{ margin: 0 }}>This QR isn’t one of ours. It may be a payment or website code. Ask the guest to open their Homecoming pass.</p>
-          <div className="t-sub muted px5">Homecoming passes have a code like GH26-7K4Q printed under the QR.</div>
+          <div className="t-sub muted px5">Homecoming passes have a code like {passPrefix}-7K4Q printed under the QR.</div>
           <div className="btns">
             <Btn icon="scan" onClick={onClose}>Scan again</Btn>
             <Btn kind="secondary" icon="keyboard" onClick={onEnterCode}>Enter code instead</Btn>

@@ -12,6 +12,7 @@ select
    and exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'push_batch' and prosrc like '%200%')) as m17_done,
   exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'whoami' and prosrc like '%app_metadata%')        as m18_done,
   exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'admin_import_guests' and prosrc like '%jsonb_typeof(p_rows) is distinct%') as m19_done,
+  exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'event_settings' and column_name = 'pass_prefix') as m20_done,
   (select count(*) from staff_users where active)                            as active_staff,
   (select count(*) from parties)                                             as guests,
   (select count(*) from scan_events)                                         as scans;

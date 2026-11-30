@@ -3,21 +3,29 @@ import { newId, newPassCode, newQrToken, normalizeCode, parseQr, qrPayload } fro
 
 afterEach(() => vi.unstubAllGlobals())
 
+const P = 'GH26'
+
 describe('normalizeCode', () => {
   it('turns what a volunteer types into the printed form', () => {
-    for (const t of ['gh26-7k4q', 'GH26 7K4Q', 'gh267k4q', '7k4q', ' 7 k 4 q ', 'GH26-7K4Q\n', 'gh26.7k4q']) expect(normalizeCode(t), t).toBe('GH26-7K4Q')
+    for (const t of ['gh26-7k4q', 'GH26 7K4Q', 'gh267k4q', '7k4q', ' 7 k 4 q ', 'GH26-7K4Q\n', 'gh26.7k4q']) expect(normalizeCode(t, P), t).toBe('GH26-7K4Q')
   })
   it('is null when too short, empty, or only symbols', () => {
-    for (const t of ['', '   ', 'gh26', 'gh26-', '7k4', '---', '💥💥💥💥💥']) expect(normalizeCode(t), t).toBeNull()
+    for (const t of ['', '   ', 'gh26', 'gh26-', '7k4', '---', '💥💥💥💥💥']) expect(normalizeCode(t, P), t).toBeNull()
   })
   it('round-trips every code the app makes', () => {
-    for (let i = 0; i < 500; i++) { const c = newPassCode(); expect(normalizeCode(c)).toBe(c); expect(normalizeCode(c.toLowerCase())).toBe(c) }
+    for (let i = 0; i < 500; i++) { const c = newPassCode(P); expect(normalizeCode(c, P)).toBe(c); expect(normalizeCode(c.toLowerCase(), P)).toBe(c) }
   })
 })
 
 describe('pass codes and tokens', () => {
   it('a pass code is GH26- and 5 easy characters (no 0, 1, I, L, O, U)', () => {
-    for (let i = 0; i < 500; i++) expect(newPassCode()).toMatch(/^GH26-[2-9A-HJKMNP-TV-Z]{5}$/)
+    for (let i = 0; i < 500; i++) expect(newPassCode(P)).toMatch(/^GH26-[2-9A-HJKMNP-TV-Z]{5}$/)
+  })
+  it('another prefix works the same way, and a pass of one prefix is not a pass of another', () => {
+    expect(newPassCode('HC27')).toMatch(/^HC27-/)
+    expect(normalizeCode('hc27 7k4q', 'HC27')).toBe('HC27-7K4Q')
+    expect(parseQr('HC27:abc', 'HC27')).toBe('abc')
+    expect(parseQr('GH26:abc', 'HC27')).toBeNull()
   })
   it('a QR token is 22 url-safe characters and never repeats', () => {
     const seen = new Set<string>()
@@ -26,9 +34,9 @@ describe('pass codes and tokens', () => {
   })
   it('qrPayload and parseQr are inverses, and refuse anything else', () => {
     const t = newQrToken()
-    expect(parseQr(qrPayload(t))).toBe(t)
-    expect(parseQr('  ' + qrPayload(t) + '\n')).toBe(t)
-    for (const bad of ['', 'GH26:', 'gh26:abc', 'https://example.com/pay', 'GH26', 'HTTP://GH26:abc', '\u0000']) expect(parseQr(bad), bad).toBeNull()
+    expect(parseQr(qrPayload(t, P), P)).toBe(t)
+    expect(parseQr('  ' + qrPayload(t, P) + '\n', P)).toBe(t)
+    for (const bad of ['', 'GH26:', 'gh26:abc', 'https://example.com/pay', 'GH26', 'HTTP://GH26:abc', '\u0000']) expect(parseQr(bad, P), bad).toBeNull()
   })
 })
 

@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom'
 import { useCampus } from '../lib/campus.ts'
+import { BUILD_DATE } from '../lib/config.ts'
 
-const UPDATED = '22 November 2026'
+/** Last updated = when this build was made, so the date cannot go stale. */
+const UPDATED = BUILD_DATE.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 
 /** Public page, reachable signed out at /privacy. Google asks for this link before it lets the sign-in screen be published. */
 export function PrivacyScreen() {

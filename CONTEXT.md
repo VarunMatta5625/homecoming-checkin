@@ -74,7 +74,7 @@ Android phone over adb: `adb -s <ip:port> reverse tcp:5173 tcp:5173`, then open 
 
 ## Database (`supabase/`)
 
-- 19 migrations in `supabase/migrations/` (table in `supabase/README.md`). `setup_all.sql` is all of them concatenated, for a new empty project, and CI fails if it is stale. Per campus: `supabase/campus/<campus>.sql` (settings and fake data; the real guest list is loaded from the app).
+- 20 migrations in `supabase/migrations/` (table in `supabase/README.md`). `setup_all.sql` is all of them concatenated, for a new empty project, and CI fails if it is stale. Per campus: `supabase/campus/<campus>.sql` (settings and fake data; the real guest list is loaded from the app).
 - All writes go through SECURITY DEFINER RPCs; tables have read-only row-level security. The roster on every phone holds only the last 4 digits of a mobile number; full mobile and email live in `party_contacts` (staff and up, each lookup audited).
 - Signed-out users can run no function. New functions end their migration with a `revoke ... from public, anon` and a grant to `authenticated`.
 - Acceptance checks (`supabase/test/checks.sql`) run as real roles: unlisted and inactive users get nothing, volunteers cannot reach staff or admin data, replayed batches create no duplicates, undo and cap rules, last-admin guard, append-only events, audit entries, hub token handling.
@@ -84,7 +84,7 @@ Android phone over adb: `adb -s <ip:port> reverse tcp:5173 tcp:5173`, then open 
 
 - **Vercel:** one project, deployed from `main`. Production variables: `VITE_HUB_URL`, `VITE_HUB_KEY`, `VITE_CAMPUSES`. Preview deployments of other branches have none of them and will not build until they are added.
 - **Hub project:** Google provider on, Email provider off, Site URL and Redirect URLs list only the production address (plus `http://localhost:5173` for development). Add a preview address only while testing on it.
-- **Campus projects:** `event_settings.hub_issuer` is the hub's auth address; Third-Party Auth trusts the hub; migrations 1 to 19 applied on VSKP, BLR and HYD.
+- **Campus projects:** `event_settings.hub_issuer` is the hub's auth address; Third-Party Auth trusts the hub; migrations 1 to 19 applied on VSKP, BLR and HYD; **migration 20 (pass prefix) is not applied yet**: apply it at any time, in either order with the app (the app falls back to `GH26` until the setting is there).
 - **Google Cloud:** one OAuth client for the hub. Publish the consent screen (Testing to In production) before real volunteers sign in; until then only listed test users can.
 - **Headers (`vercel.json`):** a Content-Security-Policy is sent in report-only mode (script, style, image, media, worker and connect sources limited to the app, `blob:`, and `*.supabase.co`). Switch it to enforcing (header name `Content-Security-Policy`) after checking camera scanning and the installed app on a real phone.
 
@@ -113,7 +113,7 @@ A long QA pass ran 100+ attack attempts against a Docker copy of the database (u
 
 ## Decisions and deviations
 
-- Pass codes are `GH26-` plus 5 characters; the QR carries `GH26:` plus a 128-bit random token.
+- Pass codes are `<prefix>-` plus 5 characters; the QR carries `<prefix>:` plus a 128-bit random token. The prefix is `event_settings.pass_prefix` (default `GH26`, migration 20), read by the code generator and sent to the app by `get_settings`. Event name and batch-year range are settings too; `EVENT_YEAR` in `src/lib/config.ts` is the offline fallback that all the defaults follow. The privacy page's last-updated date is the build date.
 - Tabs: Scan, Search, Register, Activity, plus Stats for staff. Admin screens open from the Account sheet.
 - Counters live in the `counters` table (kinds `security`, `gate`, `dinner`; 1 to 20 each, set by an admin). Phones copy the list every ten minutes and fall back to a built-in list until then.
 - Blocked scans are not stored (events are real-world facts only), so Activity does not list them.

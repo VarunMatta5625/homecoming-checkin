@@ -70,7 +70,7 @@ export const supabaseBackend: Backend = {
     const r = data as Row
     return {
       code: r.campusCode, name: r.campusName, eventName: r.eventName, eventDate: r.eventDate ?? null, venue: r.venue ?? null,
-      securityStep: r.securityStep === true, minBatchYear: r.minBatchYear, maxBatchYear: r.maxBatchYear, schools: r.schools,
+      securityStep: r.securityStep === true, minBatchYear: r.minBatchYear, maxBatchYear: r.maxBatchYear, schools: r.schools, passPrefix: r.passPrefix,
     }
   },
 

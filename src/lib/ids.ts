@@ -1,4 +1,3 @@
-export const QR_PREFIX = 'GH26:'
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ'
 
 const bytes = (n: number) => crypto.getRandomValues(new Uint8Array(n))
@@ -18,22 +17,22 @@ export function newQrToken() {
   return btoa(String.fromCharCode(...bytes(16))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
 
-/** GH26-XXXXX, five characters that are easy to read aloud. */
-export function newPassCode() {
-  return 'GH26-' + [...bytes(5)].map((b) => ALPHABET[b % ALPHABET.length]).join('')
+/** PREFIX-XXXXX (GH26-7K4Q), five characters that are easy to read aloud. */
+export function newPassCode(prefix: string) {
+  return prefix + '-' + [...bytes(5)].map((b) => ALPHABET[b % ALPHABET.length]).join('')
 }
 
-export const qrPayload = (token: string) => QR_PREFIX + token
+export const qrPayload = (token: string, prefix: string) => prefix + ':' + token
 
 /** Pulls the token out of a scanned string, or null when it is not a Homecoming pass. */
-export function parseQr(text: string): string | null {
-  const t = text.trim()
-  return t.startsWith(QR_PREFIX) && t.length > QR_PREFIX.length ? t.slice(QR_PREFIX.length) : null
+export function parseQr(text: string, prefix: string): string | null {
+  const t = text.trim(), start = prefix + ':'
+  return t.startsWith(start) && t.length > start.length ? t.slice(start.length) : null
 }
 
 /** "gh26 7k4q" -> "GH26-7K4Q". Null when too short to be a code. */
-export function normalizeCode(input: string): string | null {
+export function normalizeCode(input: string, prefix: string): string | null {
   let s = input.toUpperCase().replace(/[^A-Z0-9]/g, '')
-  if (s.startsWith('GH26')) s = s.slice(4)
-  return s.length >= 4 ? 'GH26-' + s : null
+  if (s.startsWith(prefix)) s = s.slice(prefix.length)
+  return s.length >= 4 ? prefix + '-' + s : null
 }
