@@ -32,3 +32,6 @@ test-passes/
 *.csv
 scripts/people.local.json
 supabase/campus.local/
+
+# local QA work (attack scripts, findings, runbooks) lives on the local qa/extensive branch only
+/qa/
