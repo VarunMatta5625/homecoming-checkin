@@ -59,7 +59,7 @@ const passOf = (partyId: string, checkpoint: Checkpoint, who: Kinds, method: Met
 /**
  * Check some or all of a party in at one stage. A bare head count is split alumnus first, then spouse, then kids.
  * The phone checks the stage caps against its own copy before it saves; the server checks again when the scan arrives.
- * At a campus's first stage kids and parents can be added above the guest list (up to the person's limit). Everyone but an
+ * At a campus's first stage a spouse, kids and parents can be added above the guest list (up to the person's limit). Everyone but an
  * admin then gives a reason, which is kept on the scan.
  */
 export async function checkIn(partyId: string, who: Kinds | number, method: Method, checkpoint: Checkpoint = 'entry', reason?: string) {
@@ -97,10 +97,10 @@ export async function voidEvent(original: ScanEvent, reason: string, method: Met
   })
 }
 
-/** Staff reset: void every live check-in of one party, reason required. */
+/** Admin reset: void every live check-in of one party, reason required. */
 export async function resetEntry(partyId: string, reason: string) {
   const s = prefs.get().session
-  if (!hasRole(s, 'staff')) throw new Error('Only staff can correct records')
+  if (!hasRole(s, 'admin')) throw new Error('Only an admin can correct records')
   if (!reason.trim()) throw new Error('A reason is required')
   // Latest stage first: the server will not undo a stage while the next one still counts those people.
   const rank: Record<Checkpoint, number> = { security: 0, entry: 1, dinner: 2 }
@@ -111,18 +111,18 @@ export async function resetEntry(partyId: string, reason: string) {
   })
 }
 
-/** Admin: add spouses or kids to the registered party, with a reason. Needs signal; this phone's copy follows at once. */
-export async function raiseParty(partyId: string, addSpouse: number, addKids: number, reason: string) {
+/** Admin: add a spouse, parents or kids to the registered party, with a reason. Needs signal; this phone's copy follows at once. */
+export async function raiseParty(partyId: string, add: { spouse: number; parents: number; kids: number }, reason: string) {
   if (!hasRole(prefs.get().session, 'admin')) throw new Error('Only an admin can add people to a party')
   if (reason.trim().length < 3) throw new Error('A reason is required')
-  await backend.raiseParty(partyId, addSpouse, addKids, reason.trim())
+  await backend.raiseParty(partyId, add, reason.trim())
   const p = await db.parties.get(partyId)
-  if (p) await db.parties.update(partyId, { extraSpouse: p.extraSpouse + addSpouse, extraKids: p.extraKids + addKids, partySize: p.partySize + addSpouse + addKids })
+  if (p) await db.parties.update(partyId, { extraSpouse: p.extraSpouse + add.spouse, parents: p.parents + add.parents, extraKids: p.extraKids + add.kids, partySize: p.partySize + add.spouse + add.parents + add.kids })
 }
 
-/** Staff: these two guests are different people. Needs signal (the flag is cleared for everyone), then this phone's copy follows at once. */
+/** Admin: these two guests are different people. Needs signal (the flag is cleared for everyone), then this phone's copy follows at once. */
 export async function resolveReview(partyId: string, note: string) {
-  if (!hasRole(prefs.get().session, 'staff')) throw new Error('Only staff can clear a review')
+  if (!hasRole(prefs.get().session, 'admin')) throw new Error('Only an admin can clear a review')
   if (note.trim().length < 3) throw new Error('A reason is required')
   await backend.resolveReview(partyId, note.trim())
   await db.parties.update(partyId, { possibleDuplicateOf: null })

@@ -7,7 +7,7 @@ import { Btn, ChipPick, Group, Icon, Sheet } from './ui.tsx'
 
 const line = (p: Party) => 'Batch of ' + p.batchYear + ' · ' + (p.course ?? 'no course') + ' · ••••' + p.mobileLast4
 
-/** Staff: a party shares a mobile number with another guest. Say why they are different people and the flag goes away for everyone. */
+/** Admin: a party shares a mobile number with another guest. Say why they are different people and the flag goes away for everyone. */
 export function ReviewSheet({ partyId, onClose, onOpenGuest }: { partyId: string; onClose: () => void; onOpenGuest: () => void }) {
   const view = usePartyView(partyId)
   const other = usePartyView(view?.party.possibleDuplicateOf)
@@ -32,7 +32,7 @@ export function ReviewSheet({ partyId, onClose, onOpenGuest }: { partyId: string
   }
 
   return (
-    <Sheet title="Possible duplicate" onClose={onClose} action={<button type="button" className="navbtn" onClick={onOpenGuest}>Guest</button>}>
+    <Sheet title="Possible duplicate" onClose={onClose} action={<button type="button" className="navbtn" onClick={onOpenGuest}>Details</button>}>
       <div className="px5 stack" style={{ gap: 2 }}>
         <span className="t-title" style={{ fontWeight: 700 }}>{party.leadName}</span>
         <span className="t-sub muted">{line(party)}</span>

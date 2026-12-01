@@ -12,7 +12,7 @@ import { hasRole } from './types.ts'
 export function undoStatus(e: ScanEvent, session: Session | null, voided: Set<string>, now: number, deviceId: string): 'open' | 'closed' | 'done' {
   if (e.action !== 'pass') return 'closed'
   if (voided.has(e.id) || e.refused) return 'done'
-  if (hasRole(session, 'staff')) return 'open'
+  if (hasRole(session, 'admin')) return 'open'
   if (e.actorId === session?.actorId && e.deviceId === deviceId && now - e.clientAt >= 0 && now - e.clientAt < UNDO_WINDOW_S * 1000) return 'open'
   return 'closed'
 }

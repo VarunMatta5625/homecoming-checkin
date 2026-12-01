@@ -188,7 +188,7 @@ export function ScanScreen() {
         <span style={{ width: 56 }} />
       </div>
 
-      <ActionToast hidden={!!flow || codeOpen} />
+      <ActionToast lift hidden={!!flow || codeOpen} />
       {flow && <ResultFlow flow={flow} onClose={() => setFlow(null)} onEnterCode={() => { setFlow(null); setCodeOpen(true) }} />}
       {codeOpen && (
         <CodeSheet
@@ -227,10 +227,10 @@ function CodeSheet({ onClose, onFound, onSearch }: { onClose: () => void; onFoun
           <span className="t-cap muted">PASS CODE</span>
           <span className="codebox">
             <span className="codeprefix" aria-hidden="true">{passPrefix}-</span>
-            <input autoFocus value={text} onChange={(e) => { setText(afterPrefix(e.target.value, passPrefix)); setErr(false) }} placeholder="7K4Q" autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false} inputMode="text" aria-label={'Pass code after ' + passPrefix + '-'} />
+            <input autoFocus value={text} onChange={(e) => { setText(afterPrefix(e.target.value, passPrefix)); setErr(false) }} placeholder="7K4Q2" autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false} inputMode="text" aria-label={'Pass code after ' + passPrefix + '-'} />
           </span>
-          {err && <span className="err-msg" style={{ padding: 0 }}><Icon name="alert" size="s" />Codes have at least 4 letters or numbers</span>}
-          <span className="t-cap muted">Codes look like {passPrefix}-7K4Q</span>
+          {err && <span className="err-msg" style={{ padding: 0 }}><Icon name="alert" size="s" />Check the code. It has 5 letters or numbers after the dash</span>}
+          <span className="t-cap muted">Codes look like {passPrefix}-7K4Q2</span>
         </label>
         <Btn type="submit">Look up guest</Btn>
         <Btn kind="plain" onClick={onSearch}>Search by name instead</Btn>

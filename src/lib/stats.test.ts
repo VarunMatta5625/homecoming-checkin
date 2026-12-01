@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ev, legacyDinner, MIN, party, resetIds, rowsOf, T0, voidOf } from '../test/fixtures.ts'
-import { BUILTIN_COUNTERS as COUNTERS } from './config.ts'
 import { NO_ONE, type Kinds } from './state.ts'
-import { bucket, cellKey, computeStats, decadeOf, filterOn, filterOptions, gateRows, isSmall, matches, NO_FILTER, pct, schoolCode, schoolKey } from './stats.ts'
+import { bucket, cellKey, computeStats, decadeOf, filterOn, filterOptions, isSmall, matches, NO_FILTER, pct, schoolCode, schoolKey } from './stats.ts'
 
 beforeEach(resetIds)
 
@@ -87,15 +86,13 @@ describe('filter', () => {
 describe('computeStats: empty', () => {
   it('returns zeros and empty lists', () => {
     const s = computeStats([])
-    expect([s.guests, s.parties, s.expected, s.arrived, s.notArrived, s.review]).toEqual([0, 0, 0, 0, 0, 0])
+    expect([s.expected, s.arrived, s.notArrived, s.review]).toEqual([0, 0, 0, 0])
     expect(s.years).toEqual([])
     expect(s.schools).toEqual([])
     expect(s.decades).toEqual([])
-    expect(s.campusSchools).toEqual([])
     expect(s.cell.size).toBe(0)
     expect(s.parking).toEqual({ four: { exp: 0, arr: 0 }, two: { exp: 0, arr: 0 } })
     expect(s.kinds).toEqual({ registered: NO_ONE, stages: { security: NO_ONE, entry: NO_ONE, dinner: NO_ONE } })
-    expect(s.walkIns).toEqual({ parties: 0, people: 0 })
   })
 })
 
@@ -111,9 +108,7 @@ describe('computeStats: a small event', () => {
   const s = computeStats(rowsOf([p1, p2, p3], events))
 
   it('totals', () => {
-    expect(s.parties).toBe(3)
     expect(s.expected).toBe(4 + 1 + 2)
-    expect(s.guests).toBe(s.expected)
     expect(s.arrived).toBe(5)
     expect(s.notArrived).toBe(2)
   })
@@ -129,15 +124,11 @@ describe('computeStats: a small event', () => {
     expect(s.cell.get(cellKey(2015, ''))).toEqual({ exp: 2, arr: 2 })
     expect(s.cell.get(cellKey(2015, 'School of Law'))).toBeUndefined()
   })
-  it('counts people on campus by decade and school', () => {
+  it('counts who has arrived by decade', () => {
     expect(s.decades).toEqual([{ label: '2010s', n: 5 }])
-    expect(s.campusSchools).toEqual([{ key: 'School of Technology', n: 3 }, { key: '', n: 2 }])
   })
   it('counts parking by vehicle, once per party, arrived only when the party entered', () => {
     expect(s.parking).toEqual({ four: { exp: 1, arr: 1 }, two: { exp: 1, arr: 1 } })
-  })
-  it('counts walk-ins by people and parties', () => {
-    expect(s.walkIns).toEqual({ parties: 1, people: 2 })
   })
   it('counts registered and arrived by kind: alumni, spouses, kids', () => {
     expect(tri(s.kinds.registered)).toEqual([3, 1, 3])
@@ -175,15 +166,17 @@ describe('computeStats: party edge cases', () => {
     expect(s.notArrived).toBe(0)
     expect(tri(s.kinds.stages.entry)).toEqual([1, 0, 3])
   })
+  it('counts who is missing for each kind, so an extra kid does not hide a spouse who did not come', () => {
+    const p = party({ spouse: 'yes' })
+    const e = ev(p.id, 'entry', 2, T0, { alumnus: 1, spouse: 0, kids: 1 })
+    const s = computeStats(rowsOf([p], [e]))
+    expect([s.expected, s.arrived, s.notArrived]).toEqual([2, 2, 1])
+  })
   it('does not count a party that has not entered as arrived, even if parked', () => {
     const p = party({ parking: 'four_wheeler' })
     const s = computeStats(rowsOf([p], []))
     expect(s.parking.four).toEqual({ exp: 1, arr: 0 })
     expect(s.arrived).toBe(0)
-  })
-  it('does not count a walk-in that has not entered', () => {
-    const p = party({ source: 'onspot' })
-    expect(computeStats(rowsOf([p], [])).walkIns).toEqual({ parties: 0, people: 0 })
   })
   it('ignores parking "none"', () => {
     const s = computeStats(rowsOf([party()], []))
@@ -261,11 +254,10 @@ describe('computeStats: invariants over random events', () => {
       expect(sum([...s.cell.values()].map((c) => c.exp))).toBe(s.expected)
       expect(sum([...s.cell.values()].map((c) => c.arr))).toBe(s.arrived)
       expect(sum(s.decades.map((d) => d.n))).toBe(s.arrived)
-      expect(sum(s.campusSchools.map((d) => d.n))).toBe(s.arrived)
       expect(sum(tri(s.kinds.registered))).toBe(s.expected)
       expect(sum(tri(s.kinds.stages.entry))).toBe(s.arrived)
-      expect(s.notArrived).toBe(Math.max(0, s.expected - s.arrived))
-      expect(s.walkIns.people).toBeLessThanOrEqual(s.arrived)
+      // Counted for each kind, so extra people at the door can only make this larger than expected minus arrived.
+      expect(s.notArrived).toBeGreaterThanOrEqual(Math.max(0, s.expected - s.arrived))
       expect(s.parking.four.arr).toBeLessThanOrEqual(s.parking.four.exp)
       expect(s.parking.two.arr).toBeLessThanOrEqual(s.parking.two.exp)
       for (const v of [...tri(s.kinds.registered), ...tri(s.kinds.stages.entry), ...tri(s.kinds.stages.dinner)]) expect(v).toBeGreaterThanOrEqual(0)
@@ -290,31 +282,3 @@ describe('filterOptions', () => {
   })
 })
 
-describe('gateRows', () => {
-  const gates = COUNTERS.filter((c) => c.kind === 'gate')
-  it('adds up people per gate and lists quiet gates as zero', () => {
-    const a = party({ children: 2 })
-    const b = party()
-    const evs = [ev(a.id, 'entry', 3, T0, { counter: 'GATE-1' }), ev(b.id, 'entry', 1, T0 + MIN, { counter: 'GATE-1' })]
-    expect(gateRows(gates, rowsOf([a, b], evs)).map((g) => [g.code, g.n])).toEqual([['GATE-1', 4], ['GATE-2', 0]])
-  })
-  it('counts each part of a party at the gate that scanned it, so the gates add up to arrived', () => {
-    const a = party({ children: 2 })
-    const evs = [ev(a.id, 'entry', 2, T0, { counter: 'GATE-1', alumnus: 1, spouse: 0, kids: 1 }), ev(a.id, 'entry', 1, T0 + 5 * MIN, { counter: 'GATE-2', alumnus: 0, spouse: 0, kids: 1 })]
-    const rows = rowsOf([a], evs)
-    const g = gateRows(gates, rows)
-    expect(g.map((x) => x.n)).toEqual([2, 1])
-    expect(g.reduce((n, x) => n + x.n, 0)).toBe(computeStats(rows).arrived)
-  })
-  it('drops a gate scan that was undone', () => {
-    const a = party()
-    const e = ev(a.id, 'entry', 1, T0, { counter: 'GATE-1' })
-    expect(gateRows(gates, rowsOf([a], [e, voidOf(e, T0 + MIN)])).every((g) => g.n === 0)).toBe(true)
-  })
-  it('follows the rows, so a filter narrows it', () => {
-    const a = party({ batchYear: 2010 })
-    const b = party({ batchYear: 2011 })
-    const evs = [ev(a.id, 'entry', 1, T0), ev(b.id, 'entry', 1, T0)]
-    expect(gateRows(gates, rowsOf([a], evs))[0]!.n).toBe(1)
-  })
-})

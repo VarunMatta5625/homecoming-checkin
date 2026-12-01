@@ -39,7 +39,7 @@ export function ReplacedScreen() {
         title="Signed in on another device"
         body={
           status.pending
-            ? 'This account signed in on another device, so this one was signed out. ' + plural(status.pending, 'scan') + ' on this phone ' + (status.pending === 1 ? 'is' : 'are') + ' safe and will be sent when you sign in again here. That signs the other device out.'
+            ? 'This account signed in on another device, so this one was signed out. ' + plural(status.pending, 'change') + ' on this phone ' + (status.pending === 1 ? 'is' : 'are') + ' safe and will be sent when you sign in again here. That signs the other device out.'
             : 'This account signed in on another device, so this one is being signed out.'
         }
       >
@@ -56,7 +56,7 @@ export function ReplacedScreen() {
               {busy ? 'Signing in…' : 'Sign in again to send them'}
             </Btn>
             {error && <div className="err-msg" style={{ justifyContent: 'center' }}>{error}</div>}
-            <Btn kind="destructive" onClick={() => void signOutAndWipe()}>Sign out and delete unsent scans</Btn>
+            <Btn kind="destructive" onClick={() => void signOutAndWipe()}>Sign out and delete unsent changes</Btn>
           </>
         )}
       </Empty>

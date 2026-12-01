@@ -16,7 +16,7 @@ beforeEach(async () => {
   await Promise.all([db.parties.clear(), db.events.clear(), db.outbox.clear()])
   await db.parties.put(p)
   net.set({ online: false })
-  prefs.set({ session: { actorId: '0b3b68f0-0000-4000-8000-000000000001', email: 'a@b.co', name: 'Asha Rao', role: 'staff' }, counter: 'GATE-1', wipePending: false })
+  prefs.set({ session: { actorId: '0b3b68f0-0000-4000-8000-000000000001', email: 'a@b.co', name: 'Asha Rao', role: 'admin' }, counter: 'GATE-1', wipePending: false })
 })
 
 describe('double taps', () => {
@@ -32,7 +32,7 @@ describe('double taps', () => {
     expect(await db.events.filter((e) => e.action === 'void').count()).toBe(1)
     expect(await db.outbox.count()).toBe(2)
   })
-  it('two staff resets at once void each scan once', async () => {
+  it('two admin resets at once void each scan once', async () => {
     await checkIn(p.id, { alumnus: 1, spouse: 0, kids: 0, parents: 0 }, 'search')
     await Promise.allSettled([resetEntry(p.id, 'Wrong guest'), resetEntry(p.id, 'Wrong guest')])
     expect(await db.events.filter((e) => e.action === 'void').count()).toBe(1)

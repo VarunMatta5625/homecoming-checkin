@@ -27,7 +27,6 @@ export function SignInScreen() {
   // Back from Google with a refusal (the account hook): "" means the email is not known here.
   const [returned] = useState(signInReturnError)
   const [rejected, setRejected] = useState<string | null>(returned === 'not-listed' ? '' : null)
-  const [desk, setDesk] = useState(false)
   const [choices, setChoices] = useState<CampusChoice[] | null>(null)
   // Back from Google with a session, asking the campuses about it. Shown only if it takes a moment.
   const [finding, setFinding] = useState(false)
@@ -84,7 +83,7 @@ export function SignInScreen() {
           <Icon name="help" size="xl" />
         </div>
         <h1 className="t-title" style={{ margin: '12px 0 0', fontSize: 26, lineHeight: '32px', fontWeight: 700 }}>You’re not on the list yet</h1>
-        <p className="t-body muted" style={{ margin: 0 }}>This app is only for Homecoming volunteers and staff. Ask the volunteer desk to approve your account, then try again.</p>
+        <p className="t-body muted" style={{ margin: 0 }}>This app is only for the Homecoming team. Ask the volunteer desk to add {rejected ? 'the email below' : 'the Google email you just used'}, then try again.</p>
         {rejected && (
           <div className="card" style={{ marginTop: 16, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left' }}>
             <span className="avatar">{initials(rejected.split('@')[0]!.replace('.', ' '))}</span>
@@ -96,8 +95,6 @@ export function SignInScreen() {
         )}
         <div className="stack g2" style={{ width: '100%', marginTop: 12 }}>
           <Btn onClick={() => setRejected(null)}>Try another account</Btn>
-          <Btn kind="plain" onClick={() => setDesk(!desk)}>{desk ? 'Hide volunteer desk details' : 'Show volunteer desk details'}</Btn>
-          {desk && <div className="note"><Icon name="info" size="m" style={{ color: 'var(--text2)' }} /><span>Tell the desk {rejected ? 'the email shown above' : 'the Google email you just used'}. They add it to the list, then you can sign in again here.</span></div>}
         </div>
       </main>
     )

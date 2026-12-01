@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cellKey } from '../lib/stats.ts'
-import { Card, Donut, Grid, GridKey, Legend, Pair, ProgressRow, StackBar } from './StatsCharts.tsx'
+import { Card, Grid, GridKey, Legend, Pair, ProgressRow, StackBar } from './StatsCharts.tsx'
 
 afterEach(cleanup)
 
@@ -63,28 +63,6 @@ describe('ProgressRow', () => {
   it('does not divide by zero', () => {
     render(<ProgressRow label="x" name="x" t={{ exp: 0, arr: 0 }} />)
     expect((screen.getByRole('button').querySelector('.bar i') as HTMLElement).style.width).toBe('0%')
-  })
-})
-
-describe('Donut', () => {
-  it('prints the percent and describes it for screen readers', () => {
-    render(<Donut arr={30} exp={120} />)
-    expect(screen.getByRole('img', { name: '25 percent arrived' })).toBeTruthy()
-    expect(screen.getByText('25%')).toBeTruthy()
-  })
-  it('stays at 99 until all are in', () => {
-    render(<Donut arr={999} exp={1000} />)
-    expect(screen.getByText('99%')).toBeTruthy()
-  })
-  it('handles nobody expected', () => {
-    render(<Donut arr={0} exp={0} />)
-    expect(screen.getByText('0%')).toBeTruthy()
-  })
-  it('caps the ring at a full circle', () => {
-    const { container } = render(<Donut arr={50} exp={10} />)
-    const ring = container.querySelectorAll('circle')[1]!
-    const [fill, full] = ring.getAttribute('stroke-dasharray')!.split(' ').map(Number)
-    expect(fill).toBeCloseTo(full!)
   })
 })
 

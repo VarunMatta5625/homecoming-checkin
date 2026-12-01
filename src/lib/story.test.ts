@@ -57,10 +57,10 @@ describe('waterfall', () => {
 })
 
 describe('plates and meals', () => {
-  it('gives eating now, in the event, and the most there could be, counting an added kid on top of a spouse who may still come', () => {
+  it('gives eating now, arrived, still to come to dinner, and the most there could be, counting an added kid on top of a spouse who may still come', () => {
     const a = party({ spouse: 'yes', children: 0 })
     const p = plates([row(a, [ev(a.id, 'entry', 2, T0, K(1, 0, 1)), ev(a.id, 'dinner', 1, T0 + 1, K(1, 0, 0))])])
-    expect(p).toEqual({ atDinner: 1, inEvent: 2, worst: 3 })
+    expect(p).toEqual({ atDinner: 1, arrived: 2, toGo: 1, worst: 3 })
   })
   it('splits adults (alumni, spouses, parents) from kids', () => {
     const a = party({ spouse: 'yes', children: 2, parents: 1 })

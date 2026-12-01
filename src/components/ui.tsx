@@ -258,10 +258,11 @@ export function ActionSheet({ title, body, actions, onClose }: { title: string; 
   )
 }
 
-export function Toast({ title, sub, undo, onUndo }: { title: string; sub: string; undo?: number | null; onUndo?: () => void }) {
+/** lift: sit above the scanner's bottom buttons instead of on them. */
+export function Toast({ title, sub, undo, onUndo, lift }: { title: string; sub: string; undo?: number | null; onUndo?: () => void; lift?: boolean }) {
   return (
     <Overlay>
-    <div className="toast" role="status">
+    <div className={'toast' + (lift ? ' lift' : '')} role="status">
       <div style={{ width: 32, height: 32, borderRadius: 16, background: '#30D158', color: '#0B3D18', display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
         <Icon name="check" size="m" />
       </div>

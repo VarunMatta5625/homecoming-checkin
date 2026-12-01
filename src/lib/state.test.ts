@@ -16,7 +16,8 @@ describe('partyState', () => {
     const late = ev(p.id, 'entry', 2, T0 + 10 * MIN, { counter: 'GATE-2', actorName: 'Asha', alumnus: 0, spouse: 1, kids: 1 })
     const early = ev(p.id, 'entry', 2, T0, { counter: 'GATE-1', actorName: 'Ravi', alumnus: 1, spouse: 0, kids: 1 })
     const s = partyState(p, [late, early])
-    expect(s).toMatchObject({ entered: true, enteredAt: T0, headcount: 4, enteredCounter: 'GATE-1', enteredBy: 'Ravi' })
+    expect(s).toMatchObject({ entered: true, enteredAt: T0, headcount: 4 })
+    expect(s.stages.entry).toMatchObject({ firstCounter: 'GATE-1', firstBy: 'Ravi' })
     expect(s.stages.entry).toMatchObject({ alumnus: 1, spouse: 1, kids: 2, heads: 4, byCounter: { 'GATE-1': 2, 'GATE-2': 2 } })
   })
   it('keeps a total for each stage', () => {
@@ -34,7 +35,7 @@ describe('partyState', () => {
     const p = party({ children: 1 })
     const a = ev(p.id, 'entry', 1, T0, { receivedAt: T0 + 5, counter: 'GATE-2', alumnus: 1, spouse: 0, kids: 0 })
     const b = ev(p.id, 'entry', 1, T0, { receivedAt: T0 + 1, counter: 'GATE-1', alumnus: 0, spouse: 0, kids: 1 })
-    expect(partyState(p, [a, b]).enteredCounter).toBe('GATE-1')
+    expect(partyState(p, [a, b]).stages.entry.firstCounter).toBe('GATE-1')
   })
   it('forgets an undone check-in', () => {
     const p = party()

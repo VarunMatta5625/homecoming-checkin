@@ -30,7 +30,7 @@ export function ReviewScreen() {
                   <div className="lead lead36" style={{ background: 'var(--warn-bg)', color: 'var(--warn-text)' }}><Icon name="flag" size="m" /></div>
                   <div className="grow stack" style={{ gap: 2 }}>
                     <span className="nm">{p.leadName}</span>
-                    <span className="meta" style={{ whiteSpace: 'normal' }}>{p.batchYear} · party of {p.partySize}</span>
+                    <span className="meta" style={{ whiteSpace: 'normal' }}>{p.batchYear} · Party of {p.partySize}</span>
                   </div>
                   <Chip kind="warn">Duplicate?</Chip>
                   <Icon name="chev-r" size="s" className="chev" style={{ color: 'var(--text2)', opacity: 0.7 }} />

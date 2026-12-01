@@ -5,7 +5,7 @@ import { counterLabel } from '../lib/counters.ts'
 import { downloadRoster } from '../lib/actions.ts'
 import { applyCounter, savedCounter } from '../lib/counter.ts'
 import { db } from '../lib/db.ts'
-import { fmtTime, plural, roleLabel } from '../lib/format.ts'
+import { ago, fmtTime, plural, roleLabel } from '../lib/format.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
 import { prefs } from '../lib/prefs.ts'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -101,7 +101,7 @@ function ReadyStep() {
       <div className="group" style={{ margin: '12px 0 0' }}>
         <div className="cell"><span className="grow">Guests on this phone</span><span className="val num">{stats?.guests ?? '…'}</span></div>
         <div className="cell"><span className="grow">Parties</span><span className="val num">{stats?.parties ?? '…'}</span></div>
-        <div className="cell"><span className="grow">Last sync</span><span className="val">{p.lastSyncAt ? fmtTime(p.lastSyncAt) + ' · just now' : '—'}</span></div>
+        <div className="cell"><span className="grow">Last sync</span><span className="val">{p.lastSyncAt ? fmtTime(p.lastSyncAt) + ' · ' + ago(p.lastSyncAt) : '—'}</span></div>
         <div className="cell"><span className="grow">Pending changes</span><span className="val">{status.pending ? plural(status.pending, 'change') : 'None'}</span></div>
       </div>
       <div className="gh-h" style={{ padding: '12px 8px 0' }}>Your station</div>

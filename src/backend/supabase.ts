@@ -156,8 +156,8 @@ export const supabaseBackend: Backend = {
     return c?.mobile ? ({ mobile: c.mobile, email: c.email } satisfies PartyContact) : null
   },
 
-  async raiseParty(partyId, addSpouse, addKids, reason) {
-    const { error } = await sb().rpc('admin_raise_party', { p_party_id: partyId, p_add_spouse: addSpouse, p_add_kids: addKids, p_reason: reason })
+  async raiseParty(partyId, add, reason) {
+    const { error } = await sb().rpc('admin_raise_party', { p_party_id: partyId, p_add_spouse: add.spouse, p_add_parents: add.parents, p_add_kids: add.kids, p_reason: reason })
     if (error) migrationFail(error, 14, 'add people to a party')
   },
 

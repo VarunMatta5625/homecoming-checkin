@@ -5,17 +5,15 @@ import { Banner, Btn, Empty, Icon, Seg } from '../components/ui.tsx'
 import type { IconName } from '../components/sprite.ts'
 import { schoolShort } from '../lib/config.ts'
 import { useCampus } from '../lib/campus.ts'
-import { STAGE_LABEL, stagesOf } from '../lib/stage.ts'
 import { ago, fmtTime, plural } from '../lib/format.ts'
 import { useNow, useRoster, useSyncStatus } from '../lib/hooks.ts'
 import { headsOf, type Kinds } from '../lib/state.ts'
-import type { Checkpoint } from '../lib/types.ts'
 import { prefs } from '../lib/prefs.ts'
-import { computeStats, filterOn, filterOptions, matches, NO_FILTER, pct, stageTally, type Filter, type Row, type Stats } from '../lib/stats.ts'
+import { computeStats, filterOn, filterOptions, matches, NO_FILTER, pct, type Filter, type Row, type Stats } from '../lib/stats.ts'
 import { hasRole } from '../lib/types.ts'
 import { createStore } from '../lib/store.ts'
 import { kickSync, retryFailed, syncWhileOpen } from '../lib/sync.ts'
-import { Card, Donut, Grid, GridKey, Legend, Pair, ProgressRow, SortToggle, StackBar, type Seg as SegData } from './StatsCharts.tsx'
+import { Card, Grid, GridKey, Legend, Pair, ProgressRow, SortToggle, StackBar, type Seg as SegData } from './StatsCharts.tsx'
 import { GoalBar, Lanes, Meals, Plan, Plates } from './StatsStory.tsx'
 import { FilterSheet } from './StatsFilter.tsx'
 
@@ -116,7 +114,7 @@ export function StatsScreen() {
       <div className="st-sticky">
         {compact ? (
           <button type="button" className="st-mini" aria-label="Show all numbers" onClick={() => window.scrollTo({ top: 0 })}>
-            <span><b>{s.arrived}</b> here</span>
+            <span><b>{s.arrived}</b> arrived</span>
             <span><b>{arrivedPct}%</b> of {s.expected}</span>
             {s.review > 0 && <span><Icon name="flag" size="s" /> {s.review}</span>}
             {alerts.length > 0 && <span style={{ color: 'var(--warn-text)', display: 'inline-flex', alignItems: 'center', gap: 4 }}><Icon name="alert" size="s" />{alerts.length}<span className="sr"> {alerts.length === 1 ? 'alert' : 'alerts'}</span></span>}
@@ -124,8 +122,8 @@ export function StatsScreen() {
         ) : (
           <>
             <div className="st-tiles">
-              <div className="st-tile"><span className="n">{s.arrived}</span><span className="l">On campus now</span></div>
-              <div className="st-tile"><span className="n">{arrivedPct}%</span><span className="l">{s.arrived} of {s.expected} arrived</span></div>
+              <div className="st-tile"><span className="n">{s.arrived}</span><span className="l">Arrived</span></div>
+              <div className="st-tile"><span className="n">{arrivedPct}%</span><span className="l">of {s.expected} expected</span></div>
               {s.review > 0 && canReview ? (
                 <button type="button" className="st-tile warn" onClick={() => navigate('/stats/review')}><span className="n">{s.review}</span><span className="l"><Icon name="flag" size="s" /> Review ›</span></button>
               ) : (
@@ -181,9 +179,9 @@ export function StatsScreen() {
             <Btn kind="secondary" auto onClick={clear}>Clear filters</Btn>
           </Empty>
         ) : tab === 'overview' ? (
-          <OverviewTab s={s} rows={rows} stages={stagesOf(campus.securityStep)} security={campus.securityStep} />
+          <OverviewTab s={s} rows={rows} security={campus.securityStep} />
         ) : tab === 'dinner' ? (
-          <DinnerTab rows={rows} security={campus.securityStep} />
+          <DinnerTab rows={rows} />
         ) : (
           <BreakdownTab s={s} all={all} filter={filter} pick={pick} />
         )}
@@ -223,7 +221,7 @@ export function StatsScreen() {
   )
 }
 
-function OverviewTab({ s, rows, stages, security }: { s: Stats; rows: Row[]; stages: Checkpoint[]; security: boolean }) {
+function OverviewTab({ s, rows, security }: { s: Stats; rows: Row[]; security: boolean }) {
   const kindSegs = (k: Kinds): SegData[] => [
     { n: k.alumnus, cls: 'q5', label: 'Alumni' },
     { n: k.spouse, cls: 'q3', label: 'Spouses' },
@@ -232,60 +230,33 @@ function OverviewTab({ s, rows, stages, security }: { s: Stats; rows: Row[]; sta
   ]
   const inKinds = s.kinds.stages.entry
   const regKinds = s.kinds.registered
-  const walkPct = s.arrived ? Math.round((s.walkIns.people / s.arrived) * 100) : 0
   return (
     <>
-      <Card title={'Arrived of ' + s.expected + ' expected'}>
-        <div className="st-donut">
-          <Donut arr={s.arrived} exp={s.expected} />
-          <Legend segs={[{ n: s.arrived, cls: 'seg-arr', label: 'Arrived' }, { n: s.notArrived, cls: 'seg-none', label: 'Not arrived' }]} />
-        </div>
+      <Card title="Arrival goal">
         <GoalBar arrived={s.arrived} expected={s.expected} />
-        {s.arrived === 0 && <span className="t-sub muted">0 of {s.expected} guests have checked in.</span>}
+        {s.arrived === 0 && <span className="t-sub muted">No one has arrived yet.</span>}
+        {s.arrived + s.notArrived > s.expected && <span className="t-cap muted">{plural(s.arrived + s.notArrived - s.expected, 'person', 'people')} came above the registered list, so arrived and not arrived add up to {s.arrived + s.notArrived}, not {s.expected}.</span>}
       </Card>
       <Lanes rows={rows} security={security} />
       <Plan rows={rows} />
-      <Card title="Through each stage" sub="people">
-        <div className="stack">
-          {stages.map((stage) => (
-            <ProgressRow key={stage} wide label={STAGE_LABEL[stage]} name={STAGE_LABEL[stage]} t={stageTally(s, stage)} />
-          ))}
-        </div>
-        <span className="t-cap muted">Out of {headsOf(regKinds)} registered. Each stage counts at most who the one before it counted.</span>
-      </Card>
-      <Card title="Who’s here" sub="people">
+      <Card title="Who has arrived" sub="people">
         <div className="st-split">
           <span className="t-sub"><b>Registered</b> <span className="muted">{headsOf(regKinds)}</span></span>
           <StackBar tall aria={'Registered: ' + regKinds.alumnus + ' alumni, ' + regKinds.spouse + ' spouses, ' + regKinds.kids + ' kids, ' + regKinds.parents + ' parents'} segs={kindSegs(regKinds)} />
-          <span className="t-sub"><b>Event check-in</b> <span className="muted">{headsOf(inKinds)}</span></span>
-          <StackBar tall aria={'Checked in: ' + inKinds.alumnus + ' alumni, ' + inKinds.spouse + ' spouses, ' + inKinds.kids + ' kids, ' + inKinds.parents + ' parents'} segs={kindSegs(inKinds)} />
+          <span className="t-sub"><b>Arrived</b> <span className="muted">{headsOf(inKinds)}</span></span>
+          <StackBar tall aria={'Arrived: ' + inKinds.alumnus + ' alumni, ' + inKinds.spouse + ' spouses, ' + inKinds.kids + ' kids, ' + inKinds.parents + ' parents'} segs={kindSegs(inKinds)} />
         </div>
         <Legend segs={kindSegs(regKinds)} />
-      </Card>
-      <Card title="Walk-ins vs pre-registered" sub={'of ' + s.arrived + ' arrived'}>
-        <StackBar aria={s.arrived - s.walkIns.people + ' pre-registered, ' + s.walkIns.people + ' walk-ins'} segs={[{ n: s.arrived - s.walkIns.people, cls: 'seg-arr', label: 'Pre-registered' }, { n: s.walkIns.people, cls: 'seg-exp', label: 'Walk-ins' }]} />
-        <div className="lgd">
-          <span><i className="seg-arr" />Pre-registered <b>{s.arrived - s.walkIns.people}</b> · {s.arrived ? 100 - walkPct : 0}%</span>
-          <span><i className="seg-exp" />Walk-ins <b>{s.walkIns.people}</b> · {walkPct}% · {plural(s.walkIns.parties, 'party', 'parties')}</span>
-        </div>
       </Card>
     </>
   )
 }
 
-function DinnerTab({ rows, security }: { rows: Row[]; security: boolean }) {
+function DinnerTab({ rows }: { rows: Row[] }) {
   return (
     <>
       <Plates rows={rows} />
       <Meals rows={rows} />
-      <Lanes
-        rows={rows}
-        security={security}
-        title="Dinner so far"
-        show={['notYet', 'inEvent', 'atDinner']}
-        labels={{ notYet: 'Not in the event yet', inEvent: 'In the event, not at dinner yet', atDinner: 'At dinner' }}
-        note="The middle row is who the caterer can still expect. Tap a row for the biggest parties."
-      />
     </>
   )
 }
@@ -306,10 +277,6 @@ function BreakdownTab({ s, all, filter, pick }: { s: Stats; all: Row[]; filter: 
   const gridSchools = grid.schools.map((x) => x.key)
   const sel = (y: number, sc: string) => filterOn(filter) && (!filter.years.length || filter.years.includes(y)) && (!filter.schools.length || filter.schools.includes(sc))
 
-  const q = ['q5', 'q4', 'q3', 'q2']
-  const top = s.campusSchools.slice(0, 4)
-  const other = s.campusSchools.slice(4).reduce((n, x) => n + x.n, 0)
-  const bySchool: SegData[] = [...top.map((x, i) => ({ n: x.n, cls: q[i]!, label: x.key ? schoolShort(x.key) : 'None' })), { n: other, cls: 'q1', label: 'Other' }]
   const byDecade: SegData[] = s.decades.map((d, i) => ({ n: d.n, cls: 'q' + Math.min(5, i + 1), label: d.label }))
   const parkMax = Math.max(s.parking.four.exp, s.parking.two.exp, 1)
 
@@ -334,13 +301,9 @@ function BreakdownTab({ s, all, filter, pick }: { s: Stats; all: Row[]; filter: 
         {grid.years.length > 6 && <Btn kind="plain" onClick={() => setMoreGrid(!moreGrid)}>{moreGrid ? 'Show fewer years' : 'Show all ' + grid.years.length + ' years'}</Btn>}
         <GridKey />
       </Card>
-      <Card title="On campus now" sub={s.arrived + ' people'}>
-        <span className="t-cap muted" style={{ marginTop: -6 }}>By batch decade</span>
-        <StackBar tall aria={'On campus by decade: ' + byDecade.map((d) => d.label + ' ' + d.n).join(', ')} segs={byDecade} />
+      <Card title="Arrived, by decade" sub={s.arrived + ' people'}>
+        <StackBar tall aria={'Arrived by decade: ' + byDecade.map((d) => d.label + ' ' + d.n).join(', ')} segs={byDecade} />
         <Legend segs={byDecade} />
-        <span className="t-cap muted">By school</span>
-        <StackBar tall aria={'On campus by school: ' + bySchool.map((d) => d.label + ' ' + d.n).join(', ')} segs={bySchool} />
-        <Legend segs={bySchool.filter((x) => x.n > 0)} />
       </Card>
       <Card title="Parking" sub="vehicles">
         <Pair icon="car" name="Four-wheelers" exp={s.parking.four.exp} arr={s.parking.four.arr} scale={parkMax} />

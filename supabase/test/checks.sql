@@ -707,21 +707,21 @@ begin
 
   -- The admin raise: only an admin, with a reason, audited; the registered party grows, nothing else
   perform _as('staff@homecoming.test');
-  perform _ok(_try('select admin_raise_party(''' || p3 || ''', 1, 0, ''Guest brought family'')') is not null, 'staff cannot raise the registered party');
+  perform _ok(_try('select admin_raise_party(''' || p3 || ''', 1, 0, 0, ''Guest brought family'')') is not null, 'staff cannot raise the registered party');
   perform _back();
   perform _as('volunteer1@homecoming.test');
-  perform _ok(_try('select admin_raise_party(''' || p3 || ''', 1, 0, ''Guest brought family'')') is not null, 'a volunteer cannot raise the registered party');
+  perform _ok(_try('select admin_raise_party(''' || p3 || ''', 1, 0, 0, ''Guest brought family'')') is not null, 'a volunteer cannot raise the registered party');
   perform _back();
   perform _as('admin@homecoming.test');
-  perform _ok(_try('select admin_raise_party(''' || p3 || ''', 1, 0, '''')') like '%reason%', 'a raise needs a reason');
-  perform _ok(_try('select admin_raise_party(''' || p3 || ''', 0, 0, ''nothing'')') like '%at least one%', 'a raise must add someone');
-  perform admin_raise_party(p3, 1, 2, 'Guest brought family');
+  perform _ok(_try('select admin_raise_party(''' || p3 || ''', 1, 0, 0, '''')') like '%reason%', 'a raise needs a reason');
+  perform _ok(_try('select admin_raise_party(''' || p3 || ''', 0, 0, 0, ''nothing'')') like '%at least one%', 'a raise must add someone');
+  perform admin_raise_party(p3, 1, 1, 2, 'Guest brought family');
   perform _back();
-  perform _ok((select extra_spouse = 1 and extra_kids = 2 and party_size = 4 and spouse = 'no' and children = 0 from parties where id = p3), 'the raise adds to the registered party and leaves the guest list alone');
+  perform _ok((select parents = 1 and extra_kids = 2 and extra_spouse = 1 and party_size = 5 and spouse = 'no' and children = 0 from parties where id = p3), 'the raise adds a spouse, a parent and kids to the registered party and leaves the guest list alone');
   perform _ok((select reason = 'Guest brought family' from audit_log where table_name = 'parties' and row_id = p3::text and action = 'update' order by id desc limit 1), 'the raise is audited with its reason');
   perform _as('volunteer1@homecoming.test');
-  r := push_batch(jsonb_build_array(_evc(p3, 'entry', 0, 1, 2, null, d1)));
-  perform _ok(r->0->>'status' = 'accepted', 'after the raise the extra spouse and kids can come in');
+  r := push_batch(jsonb_build_array(_evc(p3, 'entry', 0, 1, 2, null, d1, 0, '{"parents":1,"qty":4}')));
+  perform _ok(r->0->>'status' = 'accepted', 'after the raise the extra spouse, parent and kids can come in without a reason');
   perform _back();
 
   -- Security on (BLR): security -> event check-in -> dinner
@@ -1106,8 +1106,8 @@ begin
     (one, 'GH26-M22A', 'tok-m22a', 'Parent One', 2007, 'no', 1, 1),
     (two, 'GH26-M22B', 'tok-m22b', 'Parent Two', 2008, 'yes', 0, 2);
   perform _ok((select party_size = 3 from parties where id = one) and (select party_size = 4 from parties where id = two), 'party_size counts registered parents');
-  e := _try($q$insert into parties (id, pass_code, qr_token, lead_name, batch_year, parents) values (gen_random_uuid(), 'GH26-M22X', 'tok-m22x', 'Too Many', 2007, 3)$q$);
-  perform _ok(e like '%parents%', 'a registration with 3 parents is refused by the table (' || coalesce(e, 'no error') || ')');
+  e := _try($q$insert into parties (id, pass_code, qr_token, lead_name, batch_year, parents) values (gen_random_uuid(), 'GH26-M22X', 'tok-m22x', 'Too Many', 2007, 11)$q$);
+  perform _ok(e like '%parents%', 'a row with 11 parents is refused by the table (the guest list and on-spot form hold 0 to 2 themselves; an admin raise goes to 10)  (' || coalesce(e, 'no error') || ')');
   perform _ok(not has_table_privilege('authenticated', 'public.party_state', 'INSERT') and has_table_privilege('authenticated', 'public.party_state', 'SELECT'), 'party_state is still SELECT-only after the re-create');
 
   -- Check-in: what the list registered needs no reason; above it needs one, up to 2 for a volunteer
@@ -1190,4 +1190,42 @@ begin
   perform _ok(r->0->>'status' = 'accepted', 'a volunteer can still scan');
   perform _back();
   raise notice 'MIGRATION 23 CHECKS PASSED';
+end $t$;
+
+-- Migration 24: a spouse can be added at the door.
+do $t$
+declare r jsonb; reg uuid := '00000000-0000-0000-0000-0000000000f2'; d uuid := gen_random_uuid();
+begin
+  update event_settings set security_step = false, campus_code = 'VSKP', campus_name = 'Visakhapatnam';
+  insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children) values (reg, 'GH26-M24A', 'tok-m24a', 'No Spouse', 2006, 'no', 0);
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(reg, 'entry', 1, 1, 0, null, d, 0, '{"spouse":1}')));
+  perform _ok(r->0->>'reason' like 'A reason is required%', 'a volunteer adding a spouse who is not on the list needs a reason');
+  r := push_batch(jsonb_build_array(_evc(reg, 'entry', 1, 1, 0, null, d, 0, '{"reason":"Guest brought spouse"}')));
+  perform _ok(r->0->>'status' = 'accepted', 'a volunteer can add one spouse above the list with a reason');
+  r := push_batch(jsonb_build_array(_evc(reg, 'entry', 0, 1, 0, null, d, 0, '{"reason":"Guest brought spouse"}')));
+  perform _ok(r->0->>'reason' like 'Only 1 spouse on this pass%', 'a second spouse is refused');
+  r := push_batch(jsonb_build_array(_evc(reg, 'dinner', 1, 1, 0, null, d)));
+  perform _ok(r->0->>'status' = 'accepted', 'dinner takes the spouse the event check-in counted');
+  perform _ok((select entry_spouse = 1 and dinner_spouse = 1 from party_state where party_id = reg), 'party_state counts the added spouse');
+  perform _back();
+  perform _as('admin@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(reg, 'entry', 0, 1, 0, null, gen_random_uuid())));
+  perform _ok(r->0->>'reason' like 'Only 1 spouse on this pass%', 'an admin is held to one added spouse too (more come from Add to party)');
+  perform _back();
+  raise notice 'MIGRATION 24 CHECKS PASSED';
+end $t$;
+
+-- Migration 25: Add to party can add parents.
+do $t$
+declare pid uuid := '00000000-0000-0000-0000-0000000000f3';
+begin
+  insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children) values (pid, 'GH26-M25A', 'tok-m25a', 'Raise Me', 2007, 'no', 0);
+  perform _as('admin@homecoming.test');
+  perform _ok(_try('select admin_raise_party(''' || pid || ''', 0, 11, 0, ''Too many'')') like '%10 parents at most%', 'a party cannot be raised past 10 parents');
+  perform admin_raise_party(pid, 0, 10, 0, 'Whole family');
+  perform _ok((select parents = 10 from parties where id = pid), 'an admin can raise parents above the 2 a guest list holds');
+  perform _ok(_try('select admin_raise_party(''' || pid || ''', 0, 1, 0, ''One more'')') like '%10 parents at most%', 'the tenth parent is the last');
+  perform _back();
+  raise notice 'MIGRATION 25 CHECKS PASSED';
 end $t$;

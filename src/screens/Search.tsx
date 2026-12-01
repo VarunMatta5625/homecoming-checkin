@@ -9,16 +9,21 @@ import { Wheel } from '../components/Wheel.tsx'
 import { schoolShort } from '../lib/config.ts'
 import { plural } from '../lib/format.ts'
 import { useRoster } from '../lib/hooks.ts'
+import { useRegistration, useStage } from '../lib/counters.ts'
+import { STAGE_LABEL, STAGE_STATE } from '../lib/stage.ts'
 import type { PartyState } from '../lib/state.ts'
+import type { Checkpoint } from '../lib/types.ts'
 
 const LIMIT = 60
 
-function rowChip(s: PartyState) {
-  return s.entered ? { kind: 'ok' as const, icon: 'login' as const, label: 'Checked in' } : { kind: 'neutral' as const, icon: 'clock' as const, label: 'Not arrived' }
+function rowChip(s: PartyState, stage: Checkpoint) {
+  return s.stages[stage].heads > 0 ? { kind: 'ok' as const, icon: 'login' as const, label: STAGE_STATE[stage].done } : { kind: 'neutral' as const, icon: 'clock' as const, label: STAGE_STATE[stage].todo }
 }
 
 export function SearchScreen() {
   const roster = useRoster()
+  const stage = useStage()
+  const registration = useRegistration()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [batch, setBatch] = useState<number | null>(null)
@@ -32,9 +37,9 @@ export function SearchScreen() {
     if (!roster) return []
     return roster.parties
       .filter((p) => matchesQuery(p, q) && (batch === null || p.batchYear === batch))
-      .filter((p) => !notIn || !roster.states.get(p.id)!.entered)
+      .filter((p) => !notIn || roster.states.get(p.id)!.stages[stage].heads === 0)
       .sort((a, b) => a.nameLc.localeCompare(b.nameLc))
-  }, [roster, q, batch, notIn])
+  }, [roster, q, batch, notIn, stage])
 
   const filtered = q.trim() !== '' || batch !== null || notIn
   const shown = results.slice(0, LIMIT)
@@ -53,7 +58,7 @@ export function SearchScreen() {
           <Icon name="chev-d" size="s" />
         </button>
         <button type="button" className={'fchip' + (notIn ? ' on' : '')} aria-pressed={notIn} onClick={() => setNotIn(!notIn)}>
-          Not checked in
+          {STAGE_STATE[stage].todo}
         </button>
       </div>
 
@@ -64,7 +69,7 @@ export function SearchScreen() {
           </div>
           <div className="group">
             {shown.map((p) => {
-              const c = rowChip(roster.states.get(p.id)!)
+              const c = rowChip(roster.states.get(p.id)!, stage)
               return (
                 <button key={p.id} type="button" className="rrow" onClick={() => setFlow({ kind: 'guest', partyId: p.id, method: 'search' })}>
                   <div className="grow stack" style={{ gap: 2 }}>
@@ -99,7 +104,7 @@ export function SearchScreen() {
                 Clear filters
               </Btn>
             )}
-            <Btn icon="user-plus" onClick={() => navigate('/register', { replace: true })}>Register on the spot</Btn>
+            {registration.allowed ? <Btn icon="user-plus" onClick={() => navigate('/register', { replace: true })}>Register on the spot</Btn> : <span className="t-sub muted">New guests register at {STAGE_LABEL[registration.at]}.</span>}
           </div>
         </div>
       )}

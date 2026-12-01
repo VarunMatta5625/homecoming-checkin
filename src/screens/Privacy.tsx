@@ -22,19 +22,19 @@ export function PrivacyScreen() {
 
       <h2 className="t-head" style={{ margin: '14px 0 0' }}>What this app is</h2>
       <p className="t-body" style={{ margin: 0 }}>
-        This app is used by the volunteers and staff of the GITAM {EVENT_NAME} event to check alumni guests in at the gate. It is only for
+        This app is used by the volunteers, staff and admins of the GITAM {EVENT_NAME} event. Volunteers and admins check alumni guests in at the gate; staff only look at the event totals. It is only for
         people the organisers have approved. Guests do not use it.
       </p>
 
       <h2 className="t-head" style={{ margin: '14px 0 0' }}>What we collect, and why</h2>
       <p className="t-body" style={{ margin: 0 }}>
-        <b>Volunteers and staff.</b> When you sign in with Google we receive your email address and name. We use them to check that you are on the approved
+        <b>Volunteers, staff and admins.</b> When you sign in with Google we receive your email address and name. We use them to check that you are on the approved
         list, to show your name in the app, and to record who made each scan or change. We ask Google for your basic profile and email only. We cannot see your
         Gmail, Drive, contacts or anything else in your Google account.
       </p>
       <p className="t-body" style={{ margin: 0 }}>
         <b>Guests.</b> The guest list holds each guest’s name, batch year, school and course, party size, parking choice, and the last four digits of their
-        mobile number. Staff and admins can also open a guest’s full mobile number and email address, and every time they do, it is recorded. Admins can also download the whole guest list with contact details, and that is recorded too. A guest who
+        mobile number. Admins can also open a guest’s full mobile number and email address, and every time they do, it is recorded. Admins can also download the whole guest list with contact details, and that is recorded too. A guest who
         registers at the desk gives these details to the volunteer.
       </p>
       <p className="t-body" style={{ margin: 0 }}>
@@ -50,7 +50,7 @@ export function PrivacyScreen() {
 
       <h2 className="t-head" style={{ margin: '14px 0 0' }}>Who can see it</h2>
       <p className="t-body" style={{ margin: 0 }}>
-        Volunteers see the guest list and what they scan. Staff also see guests’ contact details and the event totals. Admins also manage who is on the approved
+        Volunteers see the guest list and what they scan. Staff see the event totals only. Admins also see guests’ contact details, manage who is on the approved
         list and can read the activity log. We do not sell this information, share it for advertising, or use it for anything except running the event.
       </p>
 

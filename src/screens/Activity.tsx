@@ -5,11 +5,10 @@ import { Screen } from '../components/layout.tsx'
 import { UndoSheet } from '../components/UndoSheet.tsx'
 import { Alert, Banner, Btn, Chip, Empty, Icon } from '../components/ui.tsx'
 import { UNDO_WINDOW_S } from '../lib/config.ts'
-import { counterLabel } from '../lib/counters.ts'
 import { describeKinds, STAGE_LABEL } from '../lib/stage.ts'
 import { eventKinds } from '../lib/state.ts'
 import { db } from '../lib/db.ts'
-import { fmtTime, mmss } from '../lib/format.ts'
+import { fmtTime, mmss, plural } from '../lib/format.ts'
 import { useNow, usePendingIds, useRoster, useSyncStatus } from '../lib/hooks.ts'
 import { prefs } from '../lib/prefs.ts'
 import { retryFailed } from '../lib/sync.ts'
@@ -40,7 +39,7 @@ export function ActivityScreen() {
 
   if (!roster) return <Screen title="Activity"><span /></Screen>
 
-  const staff = hasRole(p.session, 'staff')
+  const admin = hasRole(p.session, 'admin')
   const waiting = mine.filter((e) => pendingIds.has(e.id))
   const synced = mine.filter((e) => !pendingIds.has(e.id))
   const errFor = (id: string) => failed.find((f) => f.id === id)?.lastError
@@ -67,7 +66,7 @@ export function ActivityScreen() {
         {errFor(e.id) && <Chip kind="warn" icon="alert">Not sent</Chip>}
         {st === 'open' && (
           <Btn sm auto icon="undo" onClick={() => setUndoEvt(e)}>
-            {staff ? 'Undo' : 'Undo ' + mmss(left)}
+            {admin ? 'Undo' : 'Undo ' + mmss(left)}
           </Btn>
         )}
         {st === 'closed' && (
@@ -86,13 +85,13 @@ export function ActivityScreen() {
     <Screen title="Activity">
       {status.failed > 0 && (
         <div style={{ marginBottom: 12 }}>
-          <Banner kind="warn" icon="alert" title={status.failed + ' changes couldn’t sync'} action={<Btn sm auto onClick={() => void retryFailed()}>Try again</Btn>}>
+          <Banner kind="warn" icon="alert" title={plural(status.failed, 'change') + ' couldn’t sync'} action={<Btn sm auto onClick={() => void retryFailed()}>Try again</Btn>}>
             The server refused them, so they don’t count on this phone. Try again to send them once more.
           </Banner>
         </div>
       )}
       {mine.length === 0 ? (
-        <Empty icon="history" title="No scans yet" body="Guests you check in will show up here. You can undo anything from this list.">
+        <Empty icon="history" title="No scans yet" body={admin ? 'Guests you check in will show up here. You can undo any scan from this list.' : 'Guests you check in will show up here. You can undo a scan for ' + UNDO_WINDOW_S + ' seconds.'}>
           <Btn icon="scan" onClick={() => navigate('/scan', { replace: true })}>Start scanning</Btn>
         </Empty>
       ) : (
@@ -105,12 +104,12 @@ export function ActivityScreen() {
           )}
           {synced.length > 0 && (
             <>
-              <div className="gh-h">{waiting.length ? 'Synced' : 'Today · ' + counterLabel(p.counter ?? '')}</div>
+              <div className="gh-h">Synced</div>
               <div className="group">{synced.map(row)}</div>
             </>
           )}
           <div className="gh-f">
-            {staff ? 'Staff can undo any scan. ' : 'Undo is open for ' + UNDO_WINDOW_S + ' seconds after each scan. '}Undo always asks for a reason.
+            {admin ? 'Admins can undo any scan. ' : 'Undo is open for ' + UNDO_WINDOW_S + ' seconds after each scan. '}Undo always asks for a reason.
           </div>
         </>
       )}
@@ -121,7 +120,7 @@ export function ActivityScreen() {
       {expired && (
         <Alert
           title="Undo expired"
-          body={'Undo is open for ' + UNDO_WINDOW_S + ' seconds. To change this one, ask a staff member.'}
+          body={'Undo is open for ' + UNDO_WINDOW_S + ' seconds. To change this one, ask an admin.'}
           onClose={() => setExpired(false)}
           actions={[{ label: 'OK', kind: 'bold', onClick: () => setExpired(false) }]}
         />

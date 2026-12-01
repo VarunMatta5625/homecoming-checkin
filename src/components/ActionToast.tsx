@@ -8,7 +8,7 @@ import { Toast } from './ui.tsx'
 import { UndoSheet } from './UndoSheet.tsx'
 
 /** Confirmation after a check-in, with Undo until the window closes. */
-export function ActionToast({ hidden }: { hidden?: boolean }) {
+export function ActionToast({ hidden, lift }: { hidden?: boolean; lift?: boolean }) {
   const { last } = ui.use()
   const now = useNow(1000)
   const view = usePartyView(last?.partyId)
@@ -22,6 +22,7 @@ export function ActionToast({ hidden }: { hidden?: boolean }) {
   const left = now < last.until - UNDO_WINDOW_S * 1000 ? 0 : Math.max(0, Math.ceil((last.until - now) / 1000))
   return (
     <Toast
+      lift={lift}
       title={last.title}
       sub={last.sub}
       undo={left}

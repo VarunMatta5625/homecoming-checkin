@@ -2,17 +2,17 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { REASONS_RAISE, UNDO_WINDOW_S } from '../lib/config.ts'
 import { useCampus } from '../lib/campus.ts'
-import { counterLabel, useStage } from '../lib/counters.ts'
+import { counterLabel, useRegistration, useStage } from '../lib/counters.ts'
 import { ago, firstName, fmtTime, vibrate } from '../lib/format.ts'
 import { checkIn, shortName } from '../lib/actions.ts'
 import { usePartyView, useNow } from '../lib/hooks.ts'
 import { leaveLayers } from '../lib/layers.ts'
 import { prefs } from '../lib/prefs.ts'
-import { aboveList, allowance, checkInView, describeAll, describeKinds, doorLimitOf, STAGE_LABEL } from '../lib/stage.ts'
+import { aboveList, allowance, type Allowance, checkInView, describeAll, describeKinds, doorLimitOf, STAGE_LABEL } from '../lib/stage.ts'
 import { headsOf, liveEvents, NO_ONE, type Kinds } from '../lib/state.ts'
 import { checkOnline } from '../lib/sync.ts'
 import { ui } from '../lib/ui.ts'
-import { hasRole, type Method } from '../lib/types.ts'
+import { hasRole, type Method, type Party } from '../lib/types.ts'
 import { AddToPartySheet } from './AddToPartySheet.tsx'
 import { Btn, Group, RadioList, ResultHead, Sheet, Stepper, Switch } from './ui.tsx'
 
@@ -34,6 +34,12 @@ function WhoRow({ label, note, max, value, onChange, stepper }: { label: string;
   )
 }
 
+/** What to say under Spouse. At the first stage a guest with no spouse on the list can still bring one. */
+const spouseNote = (a: Allowance, onList: Party['spouse'], picked: number) =>
+  a.before
+    ? a.cap.spouse === 0 ? 'Not on the list' : a.left.spouse === 0 ? 'Already in' : onList === 'maybe' ? 'Maybe' : undefined
+    : a.registered.spouse === 0 ? (picked > 0 ? 'Not on the list · above the list' : 'Not on the list') : a.left.spouse === 0 ? 'Already in' : onList === 'maybe' ? 'Maybe' : undefined
+
 const clamp = (k: Kinds, max: Kinds): Kinds => ({ alumnus: Math.min(k.alumnus, max.alumnus), spouse: Math.min(k.spouse, max.spouse), kids: Math.min(k.kids, max.kids), parents: Math.min(k.parents, max.parents) })
 
 /** The scan result sheet. One Sheet instance for every state, so it never re-animates or re-pushes history. */
@@ -42,6 +48,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   const { session, rosterAt } = prefs.use()
   const view = usePartyView(flow.kind === 'guest' ? flow.partyId : null)
   const stage = useStage()
+  const registration = useRegistration()
   const { securityStep, passPrefix } = useCampus()
   const [picked, setPicked] = useState<Kinds | null>(null)
   const [busy, setBusy] = useState(false)
@@ -129,7 +136,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
           {guest}
           <div className="group">
             <WhoRow label="Alumnus" note={a.left.alumnus === 0 ? 'Already in' : undefined} max={a.left.alumnus} value={who.alumnus} onChange={(n) => setPicked({ ...who, alumnus: n })} />
-            <WhoRow label="Spouse" note={a.cap.spouse === 0 ? 'Not on the list' : a.left.spouse === 0 ? 'Already in' : party.spouse === 'maybe' ? 'Maybe' : undefined} max={a.left.spouse} value={who.spouse} onChange={(n) => setPicked({ ...who, spouse: n })} />
+            <WhoRow label="Spouse" stepper={!a.before && a.registered.spouse === 0} note={spouseNote(a, party.spouse, who.spouse)} max={a.left.spouse} value={who.spouse} onChange={(n) => setPicked({ ...who, spouse: n })} />
             <WhoRow label="Kids" stepper note={a.before ? undefined : who.kids > 0 && a.counted.kids + who.kids > a.registered.kids ? 'On the list: ' + a.registered.kids + ' · above the list' : 'On the list: ' + a.registered.kids} max={a.left.kids} value={who.kids} onChange={(n) => setPicked({ ...who, kids: n })} />
             <WhoRow label="Parents" stepper note={a.before ? undefined : 'On the list: ' + a.registered.parents} max={a.left.parents} value={who.parents} onChange={(n) => setPicked({ ...who, parents: n })} />
           </div>
@@ -158,7 +165,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
           {!a.before && headsOf(a.left) === 0 && !isAdmin && <span className="t-sub muted px5">That is the most a volunteer can add. Ask an admin for more.</span>}
           <div className="btns">
             <Btn icon="scan" onClick={onClose}>Scan next</Btn>
-            {!a.before && headsOf(a.left) > 0 && <Btn kind="secondary" icon="user-plus" onClick={() => { setMore(true); setPicked(null); setReason(null) }}>Add kids or parents</Btn>}
+            {!a.before && headsOf(a.left) > 0 && <Btn kind="secondary" icon="user-plus" onClick={() => { setMore(true); setPicked(null); setReason(null) }}>Add spouse, kids or parents</Btn>}
             {!a.before && isAdmin && <Btn kind="secondary" icon="user-plus" onClick={() => setAdding(true)}>Add to party</Btn>}
           </div>
         </>
@@ -180,7 +187,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
         <>
           <ResultHead kind="bad" icon="alert" label="Not a Homecoming pass" sub="Unrecognised QR code" />
           <p className="t-body px5" style={{ margin: 0 }}>This QR isn’t one of ours. It may be a payment or website code. Ask the guest to open their Homecoming pass.</p>
-          <div className="t-sub muted px5">Homecoming passes have a code like {passPrefix}-7K4Q printed under the QR.</div>
+          <div className="t-sub muted px5">Homecoming passes have a code like {passPrefix}-7K4Q2 printed under the QR.</div>
           <div className="btns">
             <Btn icon="scan" onClick={onClose}>Scan again</Btn>
             <Btn kind="secondary" icon="keyboard" onClick={onEnterCode}>Enter code instead</Btn>
@@ -192,11 +199,11 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
         <>
           <ResultHead kind="deep" icon="help" label="Pass not found" sub={flow.kind === 'notfound' && flow.code ? 'Code ' + flow.code : 'Unknown pass'} />
           <p className="t-body px5" style={{ margin: 0 }}>
-            This code isn’t in the guest list on this phone. {rosterAt ? 'The list was last updated at ' + fmtTime(rosterAt) + '.' : ''} If the pass is new, search by name or wait for sync.
+            This code isn’t in the guest list on this phone. {rosterAt ? 'The list was last updated at ' + fmtTime(rosterAt) + '.' : ''} If the pass is new, search by name or wait for sync.{registration.allowed ? '' : ' New guests register at ' + STAGE_LABEL[registration.at] + '.'}
           </p>
           <div className="btns">
             <Btn icon="search" onClick={() => go('/search')}>Search by name</Btn>
-            <Btn kind="secondary" icon="user-plus" onClick={() => go('/register')}>Register on the spot</Btn>
+            {registration.allowed && <Btn kind="secondary" icon="user-plus" onClick={() => go('/register')}>Register on the spot</Btn>}
             <Btn kind="plain" onClick={onClose}>Scan again</Btn>
           </div>
         </>

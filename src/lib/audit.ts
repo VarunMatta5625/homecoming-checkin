@@ -16,14 +16,14 @@ export const clearPhraseMatches = (typed: string) => typed.trim().replace(/\s+/g
 
 const FIELD: Record<string, string> = {
   lead_name: 'name', batch_year: 'batch year', school: 'school', department: 'department', course: 'course', spouse: 'spouse',
-  children: 'children', parking: 'parking', notes: 'notes', deleted_at: 'removal', possible_duplicate_of: 'duplicate flag',
+  children: 'kids', parking: 'parking', notes: 'notes', deleted_at: 'removal', possible_duplicate_of: 'duplicate flag',
 }
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : null)
 const join = (...bits: (string | null | false | undefined)[]) => bits.filter(Boolean).join(' · ') || null
 const without = (reason: string | null, prefix: string) => (reason && reason.startsWith(prefix) ? reason.slice(prefix.length) : reason)
 
-/** The words for one audit entry. Pure, so the wording is tested without a screen. counterName turns GATE-2 into "Gate desk 2". */
+/** The words for one audit entry. Pure, so the wording is tested without a screen. counterName turns GATE-2 into "Event check-in 2". */
 export function auditLine(e: AuditEntry, counterName: (code: string) => string = (c) => c): AuditLine {
   const who = e.subject ?? 'a guest'
   const x = e.extra
@@ -81,7 +81,7 @@ export function auditLine(e: AuditEntry, counterName: (code: string) => string =
       return { icon: 'alert', tone: 'bad', title: 'Flushed all check-ins', detail: join(plural(voided, 'check-in') + ' undone', removed > 0 && plural(removed, 'on-spot guest') + ' removed', e.reason) }
     }
     case 'gates_set':
-      return { icon: 'settings', tone: 'neutral', title: 'Set the gate desks to ' + String(x.gates ?? '?'), detail: null }
+      return { icon: 'settings', tone: 'neutral', title: 'Set the Event check-in counters to ' + String(x.gates ?? '?'), detail: null }
     default:
       return { icon: 'info', tone: 'neutral', title: 'Other change', detail: e.reason }
   }

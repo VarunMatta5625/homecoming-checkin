@@ -39,10 +39,10 @@ export const MAX_CHILDREN = 6
 export const REGISTER_MAX_KIDS = 3
 /** Most parents on one registration, in the guest list file and in the on-spot form. */
 export const MAX_PARENTS = 2
-/** Most kids and parents one pass can have counted at the campus's first stage. A volunteer or staff gets the small limit (with a reason above the guest list); an admin the large one. The server enforces the same numbers. */
+/** Most spouses, kids and parents one pass can have counted at the campus's first stage (a spouse above the list counts as one more). A volunteer gets the small limit (with a reason above the guest list); an admin the large one. The server enforces the same numbers. */
 export const DOOR_LIMITS = {
-  volunteer: { kids: 3, parents: 2 },
-  admin: { kids: 50, parents: 50 },
+  volunteer: { spouse: 1, kids: 3, parents: 2 },
+  admin: { spouse: 1, kids: 50, parents: 50 },
 } as const
 
 export interface Counter {
