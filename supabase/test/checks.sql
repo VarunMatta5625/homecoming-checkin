@@ -133,9 +133,9 @@ begin
   r := push_batch(jsonb_build_array(_ev(pc, 'entry', 0, null, d1, 0, jsonb_build_object('action','void','voidsEventId', ev->'payload'->>'id', 'reason', 'x', 'method', 'staff'))));
   perform _ok(r->0->>'status' = 'rejected' and r->0->>'reason' like '%Staff only%', 'volunteer cannot send a staff-method event');
   perform _back();
-  perform _as('staff@homecoming.test');
+  perform _as('admin@homecoming.test');
   r := push_batch(jsonb_build_array(_ev(pc, 'entry', 0, null, d1, 0, jsonb_build_object('action','void','voidsEventId', ev->'payload'->>'id', 'reason', 'Guest left', 'method', 'staff'))));
-  perform _ok(r->0->>'status' = 'accepted', 'staff can undo any scan, any time');
+  perform _ok(r->0->>'status' = 'accepted', 'an admin can undo any scan, any time');
   perform _ok(_try('select mobile from party_contacts') like 'permission denied%', 'staff cannot read party_contacts directly (only through the audited function)');
   perform _ok(_try('select notes from parties') like 'permission denied%', 'staff cannot read parties.notes directly');
   perform _back();
@@ -166,8 +166,8 @@ begin
   perform _ok((select mobile_last4 from parties where id = v1) = '0001', 'roster keeps only the last 4 digits');
 
   -- Staff powers and audit
-  perform _as('staff@homecoming.test');
-  perform _ok(get_party_contact(pa)->>'mobile' like '+91%', 'staff can read a contact');
+  perform _as('admin@homecoming.test');
+  perform _ok(get_party_contact(pa)->>'mobile' like '+91%', 'an admin can read a contact');
   perform update_party(pa, '{"notes": "Corrected note"}', 'Guest corrected headcount');
   perform _ok(_try('select update_party(''' || pa || ''', ''{"children": 5}'', ''Guest corrected headcount'')') like '%only be raised by an admin%', 'staff cannot raise the registered party through update_party');
   perform _ok(_try('select update_party(''' || pa || ''', ''{"spouse": "yes"}'', ''x'')') like '%only be raised by an admin%', 'staff cannot change the spouse through update_party');
@@ -522,11 +522,9 @@ begin
   perform _back();
   perform _ok((select possible_duplicate_of from parties where id = pb) = pa, 'the second party with the same mobile is flagged');
 
-  perform _as('staff@homecoming.test');
+  perform _as('admin@homecoming.test');
   perform _ok(_try('select resolve_review(''' || pb || ''', '' x '')') like '%reason is required%', 'resolving a review needs a reason');
   perform _ok(_try('select resolve_review(''' || pa || ''', ''Different person'')') like '%not flagged%', 'a guest that is not flagged cannot be resolved');
-  perform _ok(_try('select admin_set_counter_count(''gate'', 3)') like '%not authorised%', 'staff cannot set the gate count');
-  perform _ok(_try('select admin_list_devices()') like '%not authorised%', 'staff cannot list devices');
   perform _ok((select possible_duplicate_of from parties where id = pb) is not null, 'a refused resolve leaves the flag');
   seq0 := (select change_seq from parties where id = pb);
   perform resolve_review(pb, 'Different person');
@@ -536,7 +534,7 @@ begin
   perform _ok(seq1 > seq0, 'resolving gives the party a new change number, so phones pull it');
   perform _ok((select count(*) from review_resolutions where party_id = pb and note = 'Different person') = 1, 'the resolution is recorded with its note');
   perform _ok(exists (select 1 from audit_log where table_name = 'parties' and row_id = pb::text and action = 'update' and reason = 'Not a duplicate: Different person'), 'the resolution is in the audit log with its reason');
-  perform _as('staff@homecoming.test');
+  perform _as('admin@homecoming.test');
   perform _ok(_try('select resolve_review(''' || pb || ''', ''Again'')') like '%not flagged%', 'a resolved guest cannot be resolved twice');
   perform _back();
 
@@ -685,7 +683,7 @@ begin
   perform _ok((select dinner_alumnus = 1 and dinner_spouse = 1 and dinner_kids = 0 and entry_kids = 1 from party_state where party_id = p2), 'dinner may hold fewer than the event check-in');
 
   -- Undo: not while the next stage holds more than would remain
-  perform _as('staff@homecoming.test');
+  perform _as('admin@homecoming.test');
   e1 := _evc(p3, 'entry', 1, 0, 0, null, d1, 0, '{"method":"staff"}');
   perform push_batch(jsonb_build_array(e1));
   e2 := _evc(p3, 'dinner', 1, 0, 0, null, d1, 0, '{"method":"staff"}');
@@ -750,7 +748,7 @@ begin
   r := push_batch(jsonb_build_array(_evc('00000000-0000-0000-0000-0000000000c1', 'entry', 1, 0, 1, null, d1)));
   perform _ok(r->0->>'status' = 'accepted', 'event check-in takes who security cleared');
   perform _back();
-  perform _as('staff@homecoming.test');
+  perform _as('admin@homecoming.test');
   r := push_batch(jsonb_build_array(_ev('00000000-0000-0000-0000-0000000000c1', 'security', 0, null, d1, 0, jsonb_build_object('action', 'void', 'voidsEventId',
          (select id from scan_events where party_id = '00000000-0000-0000-0000-0000000000c1' and checkpoint = 'security' limit 1), 'reason', 'oops', 'method', 'staff'))));
   perform _ok(r->0->>'reason' like 'Undo Event check-in first%', 'security cannot be undone while the event check-in counts it');
@@ -948,7 +946,7 @@ begin
   perform _back();
   perform _ok(not exists (select 1 from device_status where length(counter) > 60 or length(app_version) > 60 or pending_count < 0), 'heartbeat text is cut short and the count is never negative');
   perform _ok((select count(*) from device_status where user_id = (select id from staff_users where email = 'volunteer1@homecoming.test')) <= 20, 'one person keeps at most 20 device rows');
-  perform _as('staff@homecoming.test');
+  perform _as('admin@homecoming.test');
   perform _ok(_try(format('select update_party(%L, ''{"lead_name":"   "}'', ''x'')', pid)) like '%name%', 'a blank name is refused');
   perform _ok(_try(format('select update_party(%L, jsonb_build_object(''lead_name'', repeat(''x'', 201)), ''x'')', pid)) like '%name%', 'a 201-letter name is refused');
   perform _ok(_try(format('select update_party(%L, ''{"lead_name":"Renamed Guest"}'', ''x'')', pid)) is null, 'a normal rename still works');
@@ -1039,11 +1037,11 @@ begin
   perform _ok((select reason = 'Guest brought family' from scan_events where party_id = reg and n_parents = 2), 'the reason is kept on the scan');
 
   -- Staff are held to the same limit and the same reason rule
-  perform _as('staff@homecoming.test');
+  perform _as('volunteer1@homecoming.test');
   r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 0, null, d3, 0, '{"parents":1,"qty":1}')));
-  perform _ok(r->0->>'reason' like 'A reason is required%', 'staff also give a reason for a parent');
+  perform _ok(r->0->>'reason' like 'A reason is required%', 'a volunteer also gives a reason for a parent');
   r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 0, null, d3, 0, '{"parents":3,"qty":3,"reason":"Registered late"}')));
-  perform _ok(r->0->>'reason' like 'Only 2 parents on this pass%', 'staff stop at 2 parents');
+  perform _ok(r->0->>'reason' like 'Only 2 parents on this pass%', 'a volunteer stops at 2 parents');
   perform _back();
 
   -- An admin: up to 50, no reason
@@ -1071,7 +1069,7 @@ begin
   r := push_batch(jsonb_build_array(_evc(reg, 'dinner', 0, 0, 0, null, d3, 0, '{"parents":1,"qty":1}')));
   perform _ok(r->0->>'reason' like 'Only 2 parents through Event check-in%', 'dinner cannot count more parents than the event check-in');
   perform _back();
-  perform _as('staff@homecoming.test');
+  perform _as('admin@homecoming.test');
   e1 := _ev(reg, 'entry', 0, null, d3, 0, jsonb_build_object('action', 'void', 'voidsEventId', (select id from scan_events where party_id = reg and n_parents = 2 and checkpoint = 'entry' and action = 'pass'), 'reason', 'oops', 'method', 'staff'));
   r := push_batch(jsonb_build_array(e1));
   perform _ok(r->0->>'reason' like 'Undo Dinner first%', 'parents at the event check-in cannot be undone while dinner counts them');
@@ -1127,7 +1125,7 @@ begin
   perform _back();
 
   -- Update cannot touch parents; import and on-spot are bounded
-  perform _as('staff@homecoming.test');
+  perform _as('admin@homecoming.test');
   perform _ok(_try('select update_party(''' || one || ''', ''{"parents": 2}''::jsonb, ''fix'')') like '%only be raised by an admin%', 'staff cannot change the registered parents');
   perform _back();
   perform _as('admin@homecoming.test');
@@ -1163,4 +1161,33 @@ begin
   perform _back();
   perform _ok((select parents = 2 and party_size = 6 from parties where lead_name = 'Spot Fine'), 'and keeps its parents');
   raise notice 'MIGRATION 22 CHECKS PASSED';
+end $t$;
+
+-- Migration 23: a staff account only looks at Stats.
+do $t$
+declare r jsonb; pid uuid := '00000000-0000-0000-0000-0000000000f1'; e text;
+begin
+  update event_settings set security_step = false, campus_code = 'VSKP', campus_name = 'Visakhapatnam';
+  insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children) values (pid, 'GH26-M23A', 'tok-m23a', 'Stats Only', 2005, 'no', 1);
+  insert into party_contacts (party_id, mobile) values (pid, '+91 9000040001');
+  perform _as('staff@homecoming.test');
+  e := _try(format('select push_batch(%L::jsonb)', jsonb_build_array(_evc(pid, 'entry', 1, 0, 0, null, gen_random_uuid()))::text));
+  perform _ok(e like '%Staff can only view Stats%', 'a staff account cannot send scans (' || coalesce(e, 'no error') || ')');
+  perform _ok(_try('select get_party_contact(''' || pid || ''')') like '%not authorised%', 'staff cannot open a guest''s contact');
+  perform _ok(_try('select update_party(''' || pid || ''', ''{"lead_name":"Changed"}'', ''x'')') like '%not authorised%', 'staff cannot edit a guest');
+  perform _ok(_try('select resolve_review(''' || pid || ''', ''Different person'')') like '%not authorised%', 'staff cannot clear a review flag');
+  perform _ok(_try('select admin_set_counter_count(''gate'', 3)') like '%not authorised%', 'staff cannot set the gate count');
+  perform _ok(_try('select admin_list_devices()') like '%not authorised%', 'staff cannot list devices');
+  perform _ok((select count(*) from parties) > 0 and (select count(*) from checkpoints) > 0, 'staff can still read the guest list, which Stats is worked out from');
+  perform _ok(get_snapshot(0, 0, 10) is not null, 'staff can still sync the roster');
+  perform _back();
+  perform _as('admin@homecoming.test');
+  perform _ok(get_party_contact(pid)->>'mobile' like '+91%', 'an admin can still open a contact');
+  perform _ok(_try('select update_party(''' || pid || ''', ''{"lead_name":"Changed"}'', ''Fix'')') is null, 'an admin can still edit a guest');
+  perform _back();
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(pid, 'entry', 1, 0, 0, null, gen_random_uuid())));
+  perform _ok(r->0->>'status' = 'accepted', 'a volunteer can still scan');
+  perform _back();
+  raise notice 'MIGRATION 23 CHECKS PASSED';
 end $t$;

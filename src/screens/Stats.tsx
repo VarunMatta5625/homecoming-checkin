@@ -5,23 +5,24 @@ import { Banner, Btn, Empty, Icon, Seg } from '../components/ui.tsx'
 import type { IconName } from '../components/sprite.ts'
 import { schoolShort } from '../lib/config.ts'
 import { useCampus } from '../lib/campus.ts'
-import { KIND_OF_STAGE, useCounters } from '../lib/counters.ts'
 import { STAGE_LABEL, stagesOf } from '../lib/stage.ts'
 import { ago, fmtTime, plural } from '../lib/format.ts'
 import { useNow, useRoster, useSyncStatus } from '../lib/hooks.ts'
 import { headsOf, type Kinds } from '../lib/state.ts'
 import type { Checkpoint } from '../lib/types.ts'
 import { prefs } from '../lib/prefs.ts'
-import { arrivalSeries, computeStats, counterRows, filterOn, filterOptions, matches, NO_FILTER, pct, stageTally, type Filter, type Row, type Stats } from '../lib/stats.ts'
+import { computeStats, filterOn, filterOptions, matches, NO_FILTER, pct, stageTally, type Filter, type Row, type Stats } from '../lib/stats.ts'
+import { hasRole } from '../lib/types.ts'
 import { createStore } from '../lib/store.ts'
 import { kickSync, retryFailed, syncWhileOpen } from '../lib/sync.ts'
-import { Card, Donut, Grid, GridKey, Legend, Pair, ProgressRow, SortToggle, StackBar, Timeline, type Seg as SegData } from './StatsCharts.tsx'
+import { Card, Donut, Grid, GridKey, Legend, Pair, ProgressRow, SortToggle, StackBar, type Seg as SegData } from './StatsCharts.tsx'
+import { GoalBar, Lanes, Meals, Plan, Plates } from './StatsStory.tsx'
 import { FilterSheet } from './StatsFilter.tsx'
 
-type Tab = 'entry' | 'breakdown'
+type Tab = 'overview' | 'guests' | 'dinner'
 
 /** Kept while the app is open, so Review and back doesn't lose the tab or the filter. */
-const view = createStore<{ tab: Tab; filter: Filter }>({ tab: 'entry', filter: NO_FILTER })
+const view = createStore<{ tab: Tab; filter: Filter }>({ tab: 'overview', filter: NO_FILTER })
 
 const yearsText = (ys: number[]) => (ys.length === 1 ? String(ys[0]) : ys.length + ' years')
 const schoolsText = (ss: string[]) => (ss.length === 1 ? (ss[0] ? schoolShort(ss[0]) : 'No school') : ss.length + ' schools')
@@ -40,9 +41,10 @@ export function StatsScreen() {
   const roster = useRoster()
   const navigate = useNavigate()
   const status = useSyncStatus()
-  const counters = useCounters()
   const campus = useCampus()
-  const lastSyncAt = prefs.use().lastSyncAt
+  const { lastSyncAt, session } = prefs.use()
+  // Staff only look at the numbers: clearing a flagged duplicate is an admin's job.
+  const canReview = hasRole(session, 'admin')
   const now = useNow(30000)
   const { tab, filter } = view.use()
   const [sheet, setSheet] = useState<'year' | 'school' | null>(null)
@@ -95,14 +97,9 @@ export function StatsScreen() {
     )
   }
 
-  // A retired counter drops off the list, unless it already has scans that count in the totals.
-  const counterCards = stagesOf(campus.securityStep).map((stage) => ({
-    stage,
-    rows: counterRows(counters.filter((c) => c.kind === KIND_OF_STAGE[stage] && (c.active || rows.some((r) => r.st.stages[stage].byCounter[c.code]))), rows, stage),
-  }))
   const alerts: Alert[] = []
   if (status.failed) alerts.push({ icon: 'alert', text: plural(status.failed, 'sync') + ' failed on this phone. Tap to retry', go: () => void retryFailed() })
-  if (s.review) alerts.push({ icon: 'flag', text: plural(s.review, 'party', 'parties') + (s.review === 1 ? ' needs review' : ' need review'), go: () => navigate('/stats/review') })
+  if (s.review && canReview) alerts.push({ icon: 'flag', text: plural(s.review, 'party', 'parties') + (s.review === 1 ? ' needs review' : ' need review'), go: () => navigate('/stats/review') })
 
   const staleMin = lastSyncAt ? Math.floor((now - lastSyncAt) / 60000) : null
   const arrivedPct = pct(s.arrived, s.expected)
@@ -129,10 +126,10 @@ export function StatsScreen() {
             <div className="st-tiles">
               <div className="st-tile"><span className="n">{s.arrived}</span><span className="l">On campus now</span></div>
               <div className="st-tile"><span className="n">{arrivedPct}%</span><span className="l">{s.arrived} of {s.expected} arrived</span></div>
-              {s.review > 0 ? (
+              {s.review > 0 && canReview ? (
                 <button type="button" className="st-tile warn" onClick={() => navigate('/stats/review')}><span className="n">{s.review}</span><span className="l"><Icon name="flag" size="s" /> Review ›</span></button>
               ) : (
-                <div className="st-tile"><span className="n">0</span><span className="l">Review</span></div>
+                <div className="st-tile"><span className="n">{s.review}</span><span className="l">Review</span></div>
               )}
             </div>
             {alerts.length > 0 && (
@@ -174,7 +171,7 @@ export function StatsScreen() {
           <div className="st-filtered"><span>Filtered: <b>{filterText(filter)}</b></span><span className="muted" style={{ marginLeft: 'auto' }}>Partial numbers</span></div>
         )}
         <div className="px">
-          <Seg<Tab> label="Stats view" value={tab} onChange={(t) => view.set({ tab: t })} options={[{ value: 'entry', label: 'Entry' }, { value: 'breakdown', label: 'Breakdown' }]} />
+          <Seg<Tab> label="Stats view" value={tab} onChange={(t) => view.set({ tab: t })} options={[{ value: 'overview', label: 'Overview' }, { value: 'guests', label: 'Guests' }, { value: 'dinner', label: 'Dinner' }]} />
         </div>
       </div>
 
@@ -183,8 +180,10 @@ export function StatsScreen() {
           <Empty icon="search" title="No guests match" body={'Nobody from ' + (filter.years.length ? yearsText(filter.years) : 'any year') + ' registered with ' + (filter.schools.length ? schoolsText(filter.schools) : 'any school') + '. Try another year or school.'}>
             <Btn kind="secondary" auto onClick={clear}>Clear filters</Btn>
           </Empty>
-        ) : tab === 'entry' ? (
-          <EntryTab s={s} rows={rows} counterCards={counterCards} stages={stagesOf(campus.securityStep)} now={now} />
+        ) : tab === 'overview' ? (
+          <OverviewTab s={s} rows={rows} stages={stagesOf(campus.securityStep)} security={campus.securityStep} />
+        ) : tab === 'dinner' ? (
+          <DinnerTab rows={rows} security={campus.securityStep} />
         ) : (
           <BreakdownTab s={s} all={all} filter={filter} pick={pick} />
         )}
@@ -224,8 +223,7 @@ export function StatsScreen() {
   )
 }
 
-function EntryTab({ s, rows, counterCards, stages, now }: { s: Stats; rows: Row[]; counterCards: { stage: Checkpoint; rows: ReturnType<typeof counterRows> }[]; stages: Checkpoint[]; now: number }) {
-  const series = useMemo(() => arrivalSeries(rows, now, s.expected, s.arrived), [rows, now, s.expected, s.arrived])
+function OverviewTab({ s, rows, stages, security }: { s: Stats; rows: Row[]; stages: Checkpoint[]; security: boolean }) {
   const kindSegs = (k: Kinds): SegData[] => [
     { n: k.alumnus, cls: 'q5', label: 'Alumni' },
     { n: k.spouse, cls: 'q3', label: 'Spouses' },
@@ -235,7 +233,6 @@ function EntryTab({ s, rows, counterCards, stages, now }: { s: Stats; rows: Row[
   const inKinds = s.kinds.stages.entry
   const regKinds = s.kinds.registered
   const walkPct = s.arrived ? Math.round((s.walkIns.people / s.arrived) * 100) : 0
-  const projText = !series ? null : series.done ? '80% are already here.' : series.slow ? 'The pace is too slow to name a time for 80%.' : series.eta ? 'At this pace, 80% are here by ' + fmtTime(series.eta) + '. ' + Math.ceil(s.expected * 0.8) + ' of ' + s.expected + '.' : null
   return (
     <>
       <Card title={'Arrived of ' + s.expected + ' expected'}>
@@ -243,18 +240,11 @@ function EntryTab({ s, rows, counterCards, stages, now }: { s: Stats; rows: Row[
           <Donut arr={s.arrived} exp={s.expected} />
           <Legend segs={[{ n: s.arrived, cls: 'seg-arr', label: 'Arrived' }, { n: s.notArrived, cls: 'seg-none', label: 'Not arrived' }]} />
         </div>
+        <GoalBar arrived={s.arrived} expected={s.expected} />
         {s.arrived === 0 && <span className="t-sub muted">0 of {s.expected} guests have checked in.</span>}
       </Card>
-      <Card title="Arrivals per 15 min">
-        {series ? (
-          <>
-            <Timeline s={series} />
-            {projText && <span className="t-sub">{projText}</span>}
-          </>
-        ) : (
-          <span className="t-sub muted">No check-ins yet. The first scan shows up here.</span>
-        )}
-      </Card>
+      <Lanes rows={rows} security={security} />
+      <Plan rows={rows} />
       <Card title="Through each stage" sub="people">
         <div className="stack">
           {stages.map((stage) => (
@@ -279,20 +269,23 @@ function EntryTab({ s, rows, counterCards, stages, now }: { s: Stats; rows: Row[
           <span><i className="seg-exp" />Walk-ins <b>{s.walkIns.people}</b> · {walkPct}% · {plural(s.walkIns.parties, 'party', 'parties')}</span>
         </div>
       </Card>
-      {counterCards.map(({ stage, rows: cr }) => {
-        const total = cr.reduce((n, g) => n + g.n, 0)
-        if (stage === 'security' || stage === 'dinner' ? total === 0 : false) return null
-        return (
-          <Card key={stage} title={STAGE_LABEL[stage] + ' by counter'}>
-            {cr.map((g) => (
-              <div key={g.code} className="stack" style={{ gap: 4 }}>
-                <div className="st-h"><span className="t-head" style={{ fontSize: 15 }}>{g.label}</span><span className="t-sub"><b>{g.n}</b> · {total ? Math.round((g.n / total) * 100) : 0}%</span></div>
-                <span className="prow" style={{ gridTemplateColumns: '1fr', minHeight: 14 }}><span className="bar"><i style={{ width: (total ? (g.n / total) * 100 : 0) + '%' }} /></span></span>
-              </div>
-            ))}
-          </Card>
-        )
-      })}
+    </>
+  )
+}
+
+function DinnerTab({ rows, security }: { rows: Row[]; security: boolean }) {
+  return (
+    <>
+      <Plates rows={rows} />
+      <Meals rows={rows} />
+      <Lanes
+        rows={rows}
+        security={security}
+        title="Dinner so far"
+        show={['notYet', 'inEvent', 'atDinner']}
+        labels={{ notYet: 'Not in the event yet', inEvent: 'In the event, not at dinner yet', atDinner: 'At dinner' }}
+        note="The middle row is who the caterer can still expect. Tap a row for the biggest parties."
+      />
     </>
   )
 }

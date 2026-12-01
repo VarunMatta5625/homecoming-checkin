@@ -11,18 +11,19 @@ const h = vi.hoisted(() => ({
   status: { online: true, syncing: false, pending: 0, failed: 0 } as SyncStatus,
   now: 0,
   lastSyncAt: null as number | null,
+  role: 'admin' as 'admin' | 'staff',
   kickSync: vi.fn(),
   retryFailed: vi.fn(),
 }))
 
 vi.mock('../lib/hooks.ts', () => ({ useRoster: () => h.roster, useSyncStatus: () => h.status, useNow: () => h.now }))
-vi.mock('../lib/prefs.ts', () => ({ prefs: { use: () => ({ lastSyncAt: h.lastSyncAt }) } }))
+vi.mock('../lib/prefs.ts', () => ({ prefs: { use: () => ({ lastSyncAt: h.lastSyncAt, session: { actorId: 'a', email: 'a@b.co', name: 'A', role: h.role } }) } }))
 vi.mock('../lib/sync.ts', () => ({ kickSync: h.kickSync, retryFailed: h.retryFailed, syncWhileOpen: () => () => {} }))
 // The real Screen pulls in the backend, sync and session. Only its title and children matter here.
 vi.mock('../components/layout.tsx', () => ({ Screen: ({ title, children }: { title?: string; children: React.ReactNode }) => <main><h1>{title}</h1>{children}</main> }))
 
 import { BUILTIN_COUNTERS } from '../lib/config.ts'
-import { countersStore, setCounters } from '../lib/counters.ts'
+import { countersStore } from '../lib/counters.ts'
 import { StatsScreen } from './Stats.tsx'
 
 const NOW = T0 + 90 * MIN
@@ -68,6 +69,7 @@ beforeEach(() => {
   h.status = { online: true, syncing: false, pending: 0, failed: 0 }
   h.now = NOW
   h.lastSyncAt = NOW - 2 * MIN
+  h.role = 'admin'
   h.kickSync.mockReset()
   h.retryFailed.mockReset()
   Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
@@ -80,7 +82,7 @@ afterEach(() => {
   const clear = screen.queryByRole('button', { name: 'Clear' }) as HTMLButtonElement | null
   if (clear && !clear.disabled) click(clear)
   const entry = screen.queryByRole('group', { name: 'Stats view' })
-  if (entry) click(within(entry).getByRole('button', { name: 'Entry' }))
+  if (entry) click(within(entry).getByRole('button', { name: 'Overview' }))
   cleanup()
   vi.useRealTimers()
 })
@@ -110,7 +112,6 @@ describe('states before there are numbers', () => {
     mount()
     expect(tiles()).toEqual(['0On campus now', '0%0 of 3 arrived', '0Review'])
     expect(screen.getByText('0 of 3 guests have checked in.')).toBeTruthy()
-    expect(screen.getByText(/No check-ins yet/)).toBeTruthy()
   })
 })
 
@@ -127,6 +128,15 @@ describe('header tiles and footer', () => {
     mount()
     click(document.querySelector('button.st-tile.warn')!)
     expect(screen.getByText('REVIEW PAGE')).toBeTruthy()
+  })
+  it('shows a staff member the review count but does not open the review screen or raise an alert for it', () => {
+    const { parties, events } = scenario()
+    load(parties, events)
+    h.role = 'staff'
+    mount()
+    expect(document.querySelector('button.st-tile.warn')).toBeNull()
+    expect(tiles()[2]).toMatch(/^[1-9]/)
+    expect(document.querySelector('.st-alert')).toBeNull()
   })
   it('shows when the numbers were updated and how many changes are still syncing', () => {
     const { parties, events } = scenario()
@@ -228,52 +238,18 @@ describe('Entry tab', () => {
     expect(legend).toContain('Pre-registered 5 · 71%')
     expect(legend).toContain('Walk-ins 2 · 29% · 1 party')
   })
-  it('counts each gate once per party, so the gates add up to people on campus', () => {
-    const { parties, events } = scenario()
-    load(parties, events)
-    mount()
-    const g1 = screen.getByText('Event check-in 1').closest('.stack')!
-    const g2 = screen.getByText('Event check-in 2').closest('.stack')!
-    expect(g1.querySelector('.t-sub')!.textContent).toBe('5 · 71%')
-    expect(g2.querySelector('.t-sub')!.textContent).toBe('2 · 29%')
-  })
-  it('shows the arrival time of 80% from the recent pace', () => {
+  it('says how many more people it takes to reach the 80% goal', () => {
     const ps = Array.from({ length: 4 }, () => party({ children: 5 }))
     load(ps, [ev(ps[0]!.id, 'entry', 6, T0 + 40 * MIN), ev(ps[1]!.id, 'entry', 6, T0 + 55 * MIN), ev(ps[2]!.id, 'entry', 6, T0 + 70 * MIN)])
     mount()
-    expect(document.body.textContent).toMatch(/At this pace, 80% are here by .*\. 20 of 24\./)
-  })
-  it('says the pace is too slow to name a time when nobody has come in for a while', () => {
-    const { parties, events } = scenario()
-    load(parties, events)
-    mount()
-    expect(screen.getByText('The pace is too slow to name a time for 80%.')).toBeTruthy()
+    expect(document.body.textContent).toMatch(/2 more to reach 80% \(20 people\)\./)
   })
   it('does not break at 100% with everybody in', () => {
     const p = party({ children: 1 })
     load([p], [ev(p.id, 'entry', 2, T0)])
     mount()
     expect(tiles()[1]).toBe('100%2 of 2 arrived')
-    expect(screen.getByText('80% are already here.')).toBeTruthy()
-  })
-})
-
-describe('counters from the server', () => {
-  it('shows only the gates the server lists', () => {
-    const { parties, events } = scenario()
-    load(parties, events)
-    setCounters(BUILTIN_COUNTERS.filter((c) => c.code !== 'GATE-2').map((c) => (c.code === 'GATE-1' ? { ...c, label: 'Front gate' } : c)))
-    mount()
-    expect(screen.getByText('Front gate')).toBeTruthy()
-    expect(screen.queryByText('Event check-in 2')).toBeNull()
-  })
-  it('keeps a retired gate that already has check-ins, so the totals still add up, and drops one nobody used', () => {
-    const { parties, events } = scenario()
-    load(parties, events)
-    setCounters([...BUILTIN_COUNTERS.map((c) => (c.code === 'GATE-2' ? { ...c, active: false } : c)), { code: 'GATE-3', label: 'Old gate', kind: 'gate' as const, active: false }])
-    mount()
-    expect(screen.getByText('Event check-in 2')).toBeTruthy()
-    expect(screen.queryByText('Old gate')).toBeNull()
+    expect(document.body.textContent).toMatch(/The 80% goal \(2 people\) is reached\./)
   })
 })
 
@@ -282,7 +258,7 @@ describe('Breakdown tab', () => {
     const { parties, events } = scenario()
     load(parties, events)
     mount()
-    click(tab('Breakdown'))
+    click(tab('Guests'))
   }
   it('lists years with arrived over expected', () => {
     open()
@@ -315,7 +291,7 @@ describe('Breakdown tab', () => {
     const ps = [2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008].map((y) => party({ batchYear: y }))
     load(ps, [])
     mount()
-    click(tab('Breakdown'))
+    click(tab('Guests'))
     const card = screen.getByRole('heading', { name: 'By batch year' }).closest('section')!
     expect(card.querySelectorAll('.prow')).toHaveLength(6)
     click(within(card).getByRole('button', { name: 'Show 2 more years' }))
@@ -326,7 +302,7 @@ describe('Breakdown tab', () => {
   it('does not break when nobody has arrived', () => {
     load([party({ children: 1 }), party({ batchYear: 2011 })], [])
     mount()
-    click(tab('Breakdown'))
+    click(tab('Guests'))
     expect(screen.getByRole('img', { name: /^On campus by decade:/ })).toBeTruthy()
   })
 })
@@ -365,16 +341,16 @@ describe('filtering', () => {
   })
   it('keeps the filter and the tab when you leave and come back', () => {
     open()
-    click(tab('Breakdown'))
+    click(tab('Guests'))
     click(screen.getByRole('button', { name: '2005: 0 of 2 arrived' }))
     cleanup()
     mount()
     expect(screen.getByText(/Filtered:/).textContent).toBe('Filtered: 2005')
-    expect(within(screen.getByRole('group', { name: 'Stats view' })).getByRole('button', { name: 'Breakdown' }).getAttribute('aria-pressed')).toBe('true')
+    expect(within(screen.getByRole('group', { name: 'Stats view' })).getByRole('button', { name: 'Guests' }).getAttribute('aria-pressed')).toBe('true')
   })
   it('filters from a year row, tells you with a toast, and Undo puts it back', () => {
     open()
-    click(tab('Breakdown'))
+    click(tab('Guests'))
     click(screen.getByRole('button', { name: '2015: 2 of 2 arrived' }))
     const toast = screen.getByRole('status')
     expect(toast.textContent).toContain('Filtered to 2015')
@@ -385,7 +361,7 @@ describe('filtering', () => {
   })
   it('filters to a school, with "No school" for a guest without one', () => {
     open()
-    click(tab('Breakdown'))
+    click(tab('Guests'))
     const card = screen.getByRole('heading', { name: 'By school' }).closest('section')!
     click(within(card).getByRole('button', { name: /^No school/ }))
     expect(screen.getByText(/Filtered:/).textContent).toBe('Filtered: No school')
@@ -393,14 +369,14 @@ describe('filtering', () => {
   })
   it('combines year and school when a grid cell is tapped', () => {
     open()
-    click(tab('Breakdown'))
+    click(tab('Guests'))
     click(screen.getByRole('button', { name: /^2010 Technology: 4 of 5 arrived$/ }))
     expect(screen.getByText(/Filtered:/).textContent).toBe('Filtered: 2010 · Technology')
     expect(screen.getByRole('status').textContent).toContain('4 of 5 arrived')
   })
   it('rings the matching grid cells while still showing everyone', () => {
     open()
-    click(tab('Breakdown'))
+    click(tab('Guests'))
     click(screen.getByRole('button', { name: '2005: 0 of 2 arrived' }))
     const rung = [...document.querySelectorAll('.gc.sel')]
     expect(rung.length).toBeGreaterThan(0)
@@ -409,7 +385,7 @@ describe('filtering', () => {
   })
   it('says nobody matches and offers to clear when a combination is empty', () => {
     open()
-    click(tab('Breakdown'))
+    click(tab('Guests'))
     click(screen.getByRole('button', { name: /^2005 Science: no registrations$/ }))
     expect(screen.getByText('No guests match')).toBeTruthy()
     expect(screen.getByText(/Nobody from 2005 registered with Science/)).toBeTruthy()
@@ -419,7 +395,7 @@ describe('filtering', () => {
   })
   it('Clear says how many guests are showing again, and Undo restores the filter', () => {
     open()
-    click(tab('Breakdown'))
+    click(tab('Guests'))
     click(screen.getByRole('button', { name: '2015: 2 of 2 arrived' }))
     click(screen.getByRole('button', { name: 'Clear' }))
     expect(screen.getByRole('status').textContent).toContain('Filters cleared')
@@ -429,7 +405,7 @@ describe('filtering', () => {
   })
   it('hides the toast after six seconds', () => {
     open()
-    click(tab('Breakdown'))
+    click(tab('Guests'))
     vi.useFakeTimers()
     click(screen.getByRole('button', { name: '2015: 2 of 2 arrived' }))
     expect(screen.getByRole('status')).toBeTruthy()
@@ -440,9 +416,9 @@ describe('filtering', () => {
   })
   it('narrows the Entry numbers to the filter too', () => {
     open()
-    click(tab('Breakdown'))
+    click(tab('Guests'))
     click(screen.getByRole('button', { name: '2015: 2 of 2 arrived' }))
-    click(tab('Entry'))
+    click(tab('Overview'))
     expect(screen.getByRole('heading', { name: 'Arrived of 2 expected' })).toBeTruthy()
   })
 })
@@ -481,7 +457,7 @@ describe('compact header', () => {
     const { parties, events } = scenario()
     load(parties, events)
     mount()
-    click(tab('Breakdown'))
+    click(tab('Guests'))
     click(screen.getByRole('button', { name: '2015: 2 of 2 arrived' }))
     scrollTo(300)
     expect(screen.queryByText(/Filtered:/)).toBeNull()

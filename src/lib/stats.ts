@@ -157,60 +157,6 @@ export function filterOptions(parties: Party[], expectedOf: (id: string) => numb
   }
 }
 
-export const MIN15 = 15 * 60000
-const floorTo = (t: number, size: number) => Math.floor(t / size) * size
-
-export interface ArrivalBar {
-  start: number
-  n: number
-  kind: 'act' | 'now' | 'proj'
-}
-export interface ArrivalSeries {
-  bars: ArrivalBar[]
-  peak: number
-  current: number
-  /** When 80% of the expected people should be in at the recent pace, or null. */
-  eta: number | null
-  /** Set when 80% is already in. */
-  done: boolean
-  /** Set when the pace is too slow to name a time. */
-  slow: boolean
-}
-
-/** Arrivals per 15 minutes (people), the last 16 slots, plus a projection to 80% of expected at the recent pace. */
-export function arrivalSeries(rows: Row[], now: number, expected: number, arrived: number): ArrivalSeries | null {
-  const times: [number, number][] = []
-  for (const { st } of rows) if (st.entered && st.enteredAt != null) times.push([st.enteredAt, st.headcount ?? 0])
-  if (!times.length) return null
-  const first = floorTo(Math.min(...times.map((t) => t[0])), MIN15)
-  const last = floorTo(Math.max(...times.map((t) => t[0])), MIN15)
-  const nowB = Math.max(floorTo(now, MIN15), last)
-  const start = Math.max(first, nowB - 15 * MIN15)
-  const counts = new Map<number, number>()
-  for (const [t, n] of times) {
-    const b = floorTo(t, MIN15)
-    if (b >= start) counts.set(b, (counts.get(b) ?? 0) + n)
-  }
-  const bars: ArrivalBar[] = []
-  for (let b = start; b <= nowB; b += MIN15) bars.push({ start: b, n: counts.get(b) ?? 0, kind: b === nowB ? 'now' : 'act' })
-  const complete = bars.slice(0, -1).slice(-3)
-  const sample = complete.length ? complete : bars
-  const pace = sample.reduce((n, b) => n + b.n, 0) / sample.length
-  const target = Math.ceil(expected * 0.8)
-  const need = target - arrived
-  let eta: number | null = null
-  let slow = false
-  const done = need <= 0
-  if (!done) {
-    const k = pace > 0 ? Math.ceil(need / pace) : Infinity
-    if (k <= 8) {
-      for (let i = 1; i <= k; i++) bars.push({ start: nowB + i * MIN15, n: Math.round(pace), kind: 'proj' })
-      eta = nowB + k * MIN15
-    } else slow = true
-  }
-  return { bars, peak: Math.max(...bars.filter((b) => b.kind !== 'proj').map((b) => b.n)), current: bars.find((b) => b.kind === 'now')?.n ?? 0, eta, done, slow }
-}
-
 /** People counted at each counter of one stage. A party that came in parts counts each part at the counter that scanned it, so the counters add up to the stage's total. */
 export function counterRows(counters: { code: string; label: string }[], rows: Row[], stage: Checkpoint = 'entry') {
   const per = new Map<string, number>()

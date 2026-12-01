@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { arrivalSeries, cellKey } from '../lib/stats.ts'
-import { ev, MIN, party, rowsOf, T0 } from '../test/fixtures.ts'
-import { Card, Donut, Grid, GridKey, Legend, Pair, ProgressRow, StackBar, Timeline } from './StatsCharts.tsx'
+import { cellKey } from '../lib/stats.ts'
+import { Card, Donut, Grid, GridKey, Legend, Pair, ProgressRow, StackBar } from './StatsCharts.tsx'
 
 afterEach(cleanup)
 
@@ -157,35 +156,6 @@ describe('Pair', () => {
   it('does not divide by zero', () => {
     const { container } = render(<Pair icon="bike" name="Two-wheelers" exp={0} arr={0} scale={0} />)
     expect([...container.querySelectorAll('.pk-bar')].map((b) => (b as HTMLElement).style.width)).toEqual(['0%', '0%'])
-  })
-})
-
-describe('Timeline', () => {
-  const ps = Array.from({ length: 4 }, () => party({ children: 5 }))
-  const evs = [[1, 10], [16, 20], [31, 30], [46, 40]].map(([m, q], i) => ev(ps[i]!.id, 'entry', q!, T0 + m! * MIN))
-  const series = arrivalSeries(rowsOf(ps, evs), T0 + 50 * MIN, 200, 100)!
-  it('draws one bar per slot, marks the current one and the projected ones', () => {
-    const { container } = render(<Timeline s={series} />)
-    const bars = [...container.querySelectorAll('.tlc i')] as HTMLElement[]
-    expect(bars).toHaveLength(series.bars.length)
-    expect(bars.filter((b) => b.className.includes('now'))).toHaveLength(1)
-    expect(bars.filter((b) => b.className.includes('proj'))).toHaveLength(3)
-    expect(screen.getByText('Projected')).toBeTruthy()
-  })
-  it('tallest real bar is full height', () => {
-    const { container } = render(<Timeline s={series} />)
-    const heights = [...container.querySelectorAll('.tlc i')].map((b) => (b as HTMLElement).style.height)
-    expect(heights).toContain('100%')
-  })
-  it('says the current slot and the peak', () => {
-    render(<Timeline s={series} />)
-    expect(screen.getByText(/Now: 40/)).toBeTruthy()
-    expect(screen.getByText('40 peak')).toBeTruthy()
-  })
-  it('has no "Projected" key when nothing is projected', () => {
-    const done = arrivalSeries(rowsOf(ps, evs), T0 + 50 * MIN, 100, 100)!
-    render(<Timeline s={done} />)
-    expect(screen.queryByText('Projected')).toBeNull()
   })
 })
 

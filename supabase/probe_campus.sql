@@ -15,6 +15,7 @@ select
   exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'event_settings' and column_name = 'pass_prefix') as m20_done,
   exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'scan_events' and column_name = 'n_parents') as m21_done,
   exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'parties' and column_name = 'parents') as m22_done,
+  position('Staff can only view Stats' in pg_get_functiondef('public.push_batch(jsonb)'::regprocedure)) > 0 as m23_done,
   (select count(*) from staff_users where active)                            as active_staff,
   (select count(*) from parties)                                             as guests,
   (select count(*) from scan_events)                                         as scans;

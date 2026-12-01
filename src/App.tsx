@@ -4,7 +4,7 @@ import { AccountSheet } from './components/AccountSheet.tsx'
 import { TabBar } from './components/layout.tsx'
 import { Sprite } from './components/ui.tsx'
 import type { AdminPath } from './lib/adminPages.ts'
-import { hasRole } from './lib/types.ts'
+import { hasRole, isViewer } from './lib/types.ts'
 import { prefs } from './lib/prefs.ts'
 import { startSync } from './lib/sync.ts'
 import { ui } from './lib/ui.ts'
@@ -39,7 +39,7 @@ export default function App() {
     <div className="gh app">
       <Sprite />
       {/* The privacy policy is public: Google and guests open it without signing in. */}
-      {pathname === '/privacy' ? <PrivacyScreen /> : !p.session ? <SignInScreen /> : p.accessRemoved ? <AccessRemovedScreen /> : p.replaced ? <ReplacedScreen /> : !p.rosterAt || !p.counter ? <SetupScreen /> : <Shell />}
+      {pathname === '/privacy' ? <PrivacyScreen /> : !p.session ? <SignInScreen /> : p.accessRemoved ? <AccessRemovedScreen /> : p.replaced ? <ReplacedScreen /> : !p.rosterAt || (!p.counter && !isViewer(p.session)) ? <SetupScreen /> : <Shell />}
     </div>
   )
 }
@@ -49,6 +49,20 @@ function Shell() {
   const { account } = ui.use()
   const staff = hasRole(role, 'staff')
   const admin = hasRole(role, 'admin')
+  // Staff see Stats and nothing else: one route, no tab bar.
+  if (isViewer(role)) {
+    return (
+      <>
+        <Suspense fallback={null}>
+          <Routes>
+            <Route path="/stats" element={<StatsScreen />} />
+            <Route path="*" element={<Navigate to="/stats" replace />} />
+          </Routes>
+        </Suspense>
+        {account && <AccountSheet />}
+      </>
+    )
+  }
   return (
     <>
       <Suspense fallback={null}>

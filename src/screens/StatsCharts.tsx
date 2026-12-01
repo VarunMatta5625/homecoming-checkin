@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Icon } from '../components/ui.tsx'
-import { fmtTime, plural } from '../lib/format.ts'
-import { bucket, cellKey, isSmall, pct, schoolCode, type ArrivalSeries, type Tally } from '../lib/stats.ts'
+import { plural } from '../lib/format.ts'
+import { bucket, cellKey, isSmall, pct, schoolCode, type Tally } from '../lib/stats.ts'
 import { schoolShort } from '../lib/config.ts'
 
 export function Card({ title, sub, right, children }: { title: string; sub?: ReactNode; right?: ReactNode; children: ReactNode }) {
@@ -92,32 +92,6 @@ export function Donut({ arr, exp }: { arr: number; exp: number }) {
       <text x="62" y="64" textAnchor="middle" fontSize="28" fontWeight="700" fill="var(--text)" style={{ fontVariantNumeric: 'tabular-nums' }}>{p}%</text>
       <text x="62" y="84" textAnchor="middle" fontSize="13" fill="var(--text2)">arrived</text>
     </svg>
-  )
-}
-
-export function Timeline({ s }: { s: ArrivalSeries }) {
-  const top = Math.max(1, ...s.bars.map((b) => b.n))
-  const first = s.bars[0]!.start
-  const lastActual = s.bars.filter((b) => b.kind !== 'proj').at(-1)!.start
-  const last = s.bars.at(-1)!.start
-  const mid = s.bars[Math.floor((s.bars.length - 1) / 2)]!.start
-  return (
-    <>
-      <div className="st-h">
-        <span className="t-sub"><b>Now: {s.current}</b> since {fmtTime(lastActual)}</span>
-        <span className="sub">{s.peak} peak</span>
-      </div>
-      <div className="tlc" role="img" aria-label={'Arrivals per 15 minutes. ' + s.current + ' in the current slot, peak ' + s.peak + '.'}>
-        {s.bars.map((b) => (
-          <i key={b.start} className={b.kind === 'act' ? '' : b.kind} style={{ height: Math.max(2, (b.n / top) * 100) + '%' }} title={fmtTime(b.start) + ': ' + b.n} />
-        ))}
-      </div>
-      <div className="tlc-ax"><span>{fmtTime(first)}</span><span>{fmtTime(mid)}</span><span>{fmtTime(last + 15 * 60000)}</span></div>
-      <div className="lgd">
-        <span><i style={{ background: 'var(--arr)' }} />Arrived</span>
-        {s.bars.some((b) => b.kind === 'proj') && <span><i style={{ boxShadow: 'inset 0 0 0 1.5px var(--arr)' }} />Projected</span>}
-      </div>
-    </>
   )
 }
 

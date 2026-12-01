@@ -109,11 +109,19 @@ export function demoSnapshot(): { parties: Party[]; events: ScanEvent[] } {
     )
   }
 
+  // Some guests list their parents (no random draws here, so the rest of the roster stays as it was).
+  parties.forEach((p, i) => {
+    if (i < 16) return
+    const parents = i % 7 === 0 ? 2 : i % 5 === 0 ? 1 : 0
+    p.parents = parents
+    p.partySize += parents
+  })
+
   const events: ScanEvent[] = []
   let n = 0
-  const ev = (partyId: string, qty: number, ago: number, counter: string, actor: string) => {
+  const ev = (partyId: string, qty: number, ago: number, counter: string, actor: string, checkpoint: ScanEvent['checkpoint'] = 'entry') => {
     const at = mins(ago)
-    events.push({ id: 'seed-' + ++n, seq: n, partyId, checkpoint: 'entry', action: 'pass', qty, method: 'qr', actorId: 'u-' + actor.split(' ')[0]!.toLowerCase(), actorName: actor, counter, deviceId: 'seed-device', clientAt: at, receivedAt: at })
+    events.push({ id: 'seed-' + ++n, seq: n, partyId, checkpoint, action: 'pass', qty, method: 'qr', actorId: 'u-' + actor.split(' ')[0]!.toLowerCase(), actorName: actor, counter, deviceId: 'seed-device', clientAt: at, receivedAt: at })
   }
   // named guests cover every result state
   ev('g1', 4, 52, 'GATE-2', 'Sneha P.')
@@ -133,6 +141,37 @@ export function demoSnapshot(): { parties: Party[]; events: ScanEvent[] } {
     if (r() > 0.6) continue
     const entry = 25 + Math.floor(r() * 110)
     ev(p.id, p.partySize, entry, gates[Math.floor(r() * 2)]!, r() < 0.5 ? 'Sneha P.' : 'Kiran B.')
+  }
+  // Dinner has started for about a third of the people inside, a few families brought one more than the list, and some walked in.
+  const entries = events.filter((e) => e.checkpoint === 'entry')
+  entries.forEach((e, i) => {
+    if (i % 37 === 0) {
+      e.qty += 1
+      e.reason = ['Guest brought family', 'Guest list was wrong', 'Registered late'][(i / 37) % 3]
+    }
+    if (i % 3 === 0) ev(e.partyId, Math.max(1, e.qty - (i % 4 === 0 ? 1 : 0)), 8 + (i % 20), 'DINNER-1', 'Kiran B.', 'dinner')
+  })
+  for (let i = 0; i < 12; i++) {
+    const w = makeParty('w' + (i + 1), 'Walk-in guest ' + (i + 1), 1988 + ((i * 5) % 30), SCHOOLS[i % 4]!, 'B.Tech, Computer Science', String(1000 + i), i % 2 ? 'yes' : 'no', i % 3 === 0 ? 1 : 0, 'none', r)
+    w.source = 'onspot'
+    parties.push(w)
+    ev(w.id, w.partySize, 5 + i * 3, 'GATE-1', 'Sneha P.')
+  }
+  // Say who came in each scan, as the real phones do, so the kinds (including parents) show in Stats.
+  const byId = new Map(parties.map((p) => [p.id, p]))
+  for (const e of events) {
+    const p = byId.get(e.partyId)
+    if (!p || e.action !== 'pass') continue
+    let spouse = p.spouse === 'no' ? 0 : 1, kids = p.children + p.extraKids, parents = p.parents
+    let extra = e.qty - (1 + spouse + kids + parents)
+    if (extra > 0) kids += extra
+    while (extra < 0) {
+      if (kids > 0) kids--
+      else if (parents > 0) parents--
+      else if (spouse > 0) spouse--
+      extra++
+    }
+    Object.assign(e, { alumnus: 1, spouse, kids, parents })
   }
   return { parties, events }
 }

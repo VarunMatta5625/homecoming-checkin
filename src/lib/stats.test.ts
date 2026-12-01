@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { ev, legacyDinner, MIN, party, resetIds, rowsOf, T0, voidOf } from '../test/fixtures.ts'
 import { BUILTIN_COUNTERS as COUNTERS } from './config.ts'
 import { NO_ONE, type Kinds } from './state.ts'
-import { arrivalSeries, bucket, cellKey, computeStats, decadeOf, filterOn, filterOptions, gateRows, isSmall, matches, NO_FILTER, pct, schoolCode, schoolKey } from './stats.ts'
+import { bucket, cellKey, computeStats, decadeOf, filterOn, filterOptions, gateRows, isSmall, matches, NO_FILTER, pct, schoolCode, schoolKey } from './stats.ts'
 
 beforeEach(resetIds)
 
@@ -287,108 +287,6 @@ describe('filterOptions', () => {
   })
   it('is empty for an empty roster', () => {
     expect(filterOptions([], () => 0)).toEqual({ years: [], schools: [] })
-  })
-})
-
-describe('arrivalSeries', () => {
-  const T = T0 // on a 15 minute boundary
-  const entries = (spec: [number, number][]) => {
-    const ps = spec.map(() => party({ children: 5 }))
-    const evs = spec.map(([min, qty], i) => ev(ps[i]!.id, 'entry', qty, T + min * MIN))
-    return rowsOf(ps, evs)
-  }
-
-  it('is null before the first check-in', () => {
-    expect(arrivalSeries(rowsOf([party()], []), T, 100, 0)).toBeNull()
-  })
-  it('buckets people (not parties) into 15 minute slots, ending with the current slot', () => {
-    const rows = entries([[1, 10], [16, 20], [31, 30], [46, 40]])
-    const s = arrivalSeries(rows, T + 50 * MIN, 400, 100)!
-    expect(s.bars.filter((b) => b.kind !== 'proj').map((b) => [b.start - T, b.n, b.kind])).toEqual([[0, 10, 'act'], [15 * MIN, 20, 'act'], [30 * MIN, 30, 'act'], [45 * MIN, 40, 'now']])
-    expect(s.current).toBe(40)
-    expect(s.peak).toBe(40)
-  })
-  it('keeps empty slots between check-ins as zero bars', () => {
-    const rows = entries([[1, 5], [61, 5]])
-    const s = arrivalSeries(rows, T + 62 * MIN, 1000, 10)!
-    expect(s.bars.slice(0, 5).map((b) => b.n)).toEqual([5, 0, 0, 0, 5])
-  })
-  it('projects to 80% of expected at the mean of the last three complete slots', () => {
-    const rows = entries([[1, 10], [16, 20], [31, 30], [46, 40]])
-    // target 160, arrived 100, pace (10+20+30)/3 = 20, so 3 more slots
-    const s = arrivalSeries(rows, T + 50 * MIN, 200, 100)!
-    const proj = s.bars.filter((b) => b.kind === 'proj')
-    expect(proj).toHaveLength(3)
-    expect(proj.every((b) => b.n === 20)).toBe(true)
-    expect(proj[0]!.start).toBe(T + 60 * MIN)
-    expect(s.eta).toBe(T + 45 * MIN + 3 * 15 * MIN)
-    expect(s.done).toBe(false)
-    expect(s.slow).toBe(false)
-  })
-  it('says done, with no projection, once 80% are in', () => {
-    const rows = entries([[1, 10]])
-    const s = arrivalSeries(rows, T + 2 * MIN, 100, 80)!
-    expect(s.done).toBe(true)
-    expect(s.eta).toBeNull()
-    expect(s.bars.some((b) => b.kind === 'proj')).toBe(false)
-  })
-  it('rounds the 80% target up', () => {
-    const rows = entries([[1, 10]])
-    expect(arrivalSeries(rows, T + 2 * MIN, 7, 5)!.done).toBe(false) // 5.6 -> 6
-    expect(arrivalSeries(rows, T + 2 * MIN, 7, 6)!.done).toBe(true)
-  })
-  it('names no time when the pace is too slow (more than 8 slots away)', () => {
-    const rows = entries([[1, 1], [16, 1], [31, 1], [46, 1]])
-    const s = arrivalSeries(rows, T + 50 * MIN, 1000, 4)!
-    expect(s.slow).toBe(true)
-    expect(s.eta).toBeNull()
-    expect(s.bars.some((b) => b.kind === 'proj')).toBe(false)
-  })
-  it('is slow, not infinite, when the recent pace is zero', () => {
-    const rows = entries([[1, 10], [120, 0]])
-    const s = arrivalSeries(rows, T + 150 * MIN, 100, 10)!
-    expect(s.slow).toBe(true)
-  })
-  it('allows exactly 8 projected slots', () => {
-    const rows = entries([[1, 10], [16, 10], [31, 10], [46, 10]])
-    // pace 10, target 160, arrived 80, need 80 -> 8 slots
-    const s = arrivalSeries(rows, T + 50 * MIN, 200, 80)!
-    expect(s.bars.filter((b) => b.kind === 'proj')).toHaveLength(8)
-    expect(s.slow).toBe(false)
-    // need 81 -> 9 slots -> slow
-    expect(arrivalSeries(rows, T + 50 * MIN, 200, 79)!.slow).toBe(true)
-  })
-  it('uses the only slot when the first check-in is still in the current slot', () => {
-    const rows = entries([[2, 12]])
-    const s = arrivalSeries(rows, T + 5 * MIN, 100, 12)!
-    expect(s.bars.find((b) => b.kind === 'proj')!.n).toBe(12)
-  })
-  it('shows at most the last 16 slots', () => {
-    const rows = entries([[0, 1], [600, 1]])
-    const s = arrivalSeries(rows, T + 601 * MIN, 1000, 2)!
-    expect(s.bars.filter((b) => b.kind !== 'proj')).toHaveLength(16)
-    expect(s.bars.filter((b) => b.kind !== 'proj').at(-1)!.kind).toBe('now')
-  })
-  it('keeps the slots in order, 15 minutes apart', () => {
-    const rows = entries([[1, 4], [200, 4]])
-    const s = arrivalSeries(rows, T + 201 * MIN, 100, 8)!
-    for (let i = 1; i < s.bars.length; i++) expect(s.bars[i]!.start - s.bars[i - 1]!.start).toBe(15 * MIN)
-  })
-  it('does not lose a check-in stamped after "now" (a phone clock running fast)', () => {
-    const rows = entries([[40, 7]])
-    const s = arrivalSeries(rows, T + 10 * MIN, 100, 7)!
-    expect(s.bars.filter((b) => b.kind !== 'proj').at(-1)!.n).toBe(7)
-  })
-  it('ignores a voided entry', () => {
-    const p = party({ children: 2 })
-    const e = ev(p.id, 'entry', 3, T + MIN)
-    const rows = rowsOf([p], [e, voidOf(e, T + 2 * MIN)])
-    expect(arrivalSeries(rows, T + 3 * MIN, 10, 0)).toBeNull()
-  })
-  it('reports the peak over real slots only, never the projection', () => {
-    const rows = entries([[1, 3], [16, 3], [31, 3]])
-    const s = arrivalSeries(rows, T + 35 * MIN, 100, 9)!
-    expect(s.peak).toBe(3)
   })
 })
 

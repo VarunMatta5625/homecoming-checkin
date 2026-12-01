@@ -7,7 +7,7 @@ import { pendingCount, startOver } from '../lib/actions.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
 import { prefs } from '../lib/prefs.ts'
 import { ui } from '../lib/ui.ts'
-import { hasRole } from '../lib/types.ts'
+import { hasRole, isViewer } from '../lib/types.ts'
 import { Banner, Btn, Icon, NavBar, SyncPill } from './ui.tsx'
 import type { SignInResult } from '../backend/types.ts'
 import type { IconName } from './sprite.ts'
@@ -17,9 +17,9 @@ export function TopRow() {
   const status = useSyncStatus()
   return (
     <div className="navrow">
-      <button type="button" className="chip neutral counter-btn" aria-label="Account and counter" onClick={() => ui.set({ account: true })}>
-        <Icon name="login" size="s" />
-        {counterLabel(p.counter ?? '')}
+      <button type="button" className="chip neutral counter-btn" aria-label={isViewer(p.session) ? 'Account' : 'Account and counter'} onClick={() => ui.set({ account: true })}>
+        <Icon name={isViewer(p.session) ? 'user' : 'login'} size="s" />
+        {isViewer(p.session) ? (p.session?.name ?? 'Account') : counterLabel(p.counter ?? '')}
         <Icon name="chev-d" size="s" />
       </button>
       <SyncPill status={status} />

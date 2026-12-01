@@ -13,7 +13,7 @@ import { leaveLayers } from '../lib/layers.ts'
 import { applyAppearance, prefs } from '../lib/prefs.ts'
 import { checkOnline } from '../lib/sync.ts'
 import { ui } from '../lib/ui.ts'
-import { hasRole } from '../lib/types.ts'
+import { hasRole, isViewer } from '../lib/types.ts'
 import { DemoTools } from './DemoTools.tsx'
 import { Alert, Btn, CampusBadge, Chip, Group, Icon, RadioList, Seg, Sheet, Switch } from './ui.tsx'
 
@@ -78,6 +78,7 @@ export function AccountSheet() {
           <Chip kind="tint" icon="shield">{roleLabel(s.role)}</Chip>
         </div>
 
+        {(HUB || !isViewer(s)) && (
         <Group>
           {HUB && (
             <div className="cell"><CampusBadge code={campus.code} size={32} /><span className="grow">Campus</span><span className="val">{campus.name}</span></div>
@@ -88,12 +89,15 @@ export function AccountSheet() {
               <span className="grow">Switch to {c.name}</span>
             </button>
           ))}
-          <button type="button" className="cell" onClick={() => setPicker(true)}>
-            <span className="grow">Counter</span>
-            <span className="val">{counterLabel(p.counter ?? '')}</span>
-            <Icon name="chev-r" size="s" className="chev" />
-          </button>
+          {!isViewer(s) && (
+            <button type="button" className="cell" onClick={() => setPicker(true)}>
+              <span className="grow">Counter</span>
+              <span className="val">{counterLabel(p.counter ?? '')}</span>
+              <Icon name="chev-r" size="s" className="chev" />
+            </button>
+          )}
         </Group>
+        )}
 
         <Group>
           <div className="cell"><span className="grow">Last sync</span><span className="val">{p.lastSyncAt ? fmtTime(p.lastSyncAt) + ' · ' + ago(p.lastSyncAt) : 'Never'}</span></div>
