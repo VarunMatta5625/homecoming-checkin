@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { validate, type Form } from './Register.tsx'
 
-const ok: Form = { name: 'Ravi Kumar', mobile: '+91 98765 43210', email: '', batchYear: 2008, school: 'School of Science', course: 'B.Tech, Mechanical', spouse: 'no', children: 0, parking: 'none' }
+const ok: Form = { name: 'Ravi Kumar', mobile: '+91 98765 43210', email: '', batchYear: 2008, school: 'School of Science', course: 'B.Tech, Mechanical', spouse: 'no', parents: 0, children: 0, parking: 'none' }
 const v = (over: Partial<Form>) => validate({ ...ok, ...over }, 1984, 2026)
 
 describe('Register validate', () => {

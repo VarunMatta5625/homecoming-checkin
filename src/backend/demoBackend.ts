@@ -205,7 +205,7 @@ export const demoBackend: Backend = {
     await sleep(300)
     return demoSnapshot().parties.map((p) => ({
       pass_code: p.passCode, qr_token: p.qrToken, lead_name: p.leadName, batch_year: p.batchYear, school: p.school, department: p.department,
-      course: p.course, mobile_last4: p.mobileLast4, spouse: p.spouse, children: p.children, party_size: p.partySize, parking: p.parking,
+      course: p.course, mobile_last4: p.mobileLast4, spouse: p.spouse, children: p.children, parents: p.parents, party_size: p.partySize, parking: p.parking,
       mobile: null, email: null,
     }))
   },

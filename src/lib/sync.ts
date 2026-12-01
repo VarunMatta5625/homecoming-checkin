@@ -194,3 +194,14 @@ export function startSync() {
 }
 
 export const kickSync = () => void flush()
+
+/**
+ * For screens that show other phones' work (Stats, the audit log): a sync cycle every few seconds while the screen is open,
+ * so a scan another phone just made shows up in seconds rather than at the next 15-second check. Returns the stop function.
+ */
+export function syncWhileOpen(ms = 5000) {
+  const t = setInterval(() => {
+    if (net.get().online && document.visibilityState === 'visible') void syncCycle()
+  }, ms)
+  return () => clearInterval(t)
+}

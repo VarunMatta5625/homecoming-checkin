@@ -1,6 +1,7 @@
 import type { AuditEntry } from '../backend/types.ts'
 import type { IconName } from '../components/sprite.ts'
 import { plural } from './format.ts'
+import { describeKinds } from './stage.ts'
 
 export interface AuditLine {
   icon: IconName
@@ -27,8 +28,16 @@ export function auditLine(e: AuditEntry, counterName: (code: string) => string =
   const who = e.subject ?? 'a guest'
   const x = e.extra
   switch (e.kind) {
-    case 'checkin':
-      return { icon: 'login', tone: 'neutral', title: 'Checked in · ' + who, detail: join('party of ' + String(x.qty ?? 1), text(x.counter) && counterName(String(x.counter))) }
+    case 'checkin': {
+      const k = { alumnus: Number(x.alumnus ?? 0), spouse: Number(x.spouse ?? 0), kids: Number(x.kids ?? 0), parents: Number(x.parents ?? 0) }
+      const who_ = describeKinds(k) // empty for a line from before the kinds were recorded
+      return {
+        icon: 'login',
+        tone: 'neutral',
+        title: 'Checked in · ' + who,
+        detail: join(who_ || 'party of ' + String(x.qty ?? 1), text(x.counter) && counterName(String(x.counter)), e.reason && 'Reason: ' + e.reason),
+      }
+    }
     case 'undo':
       return { icon: 'undo', tone: 'warn', title: 'Undid check-in · ' + who, detail: e.reason }
     case 'reset':

@@ -76,6 +76,7 @@ function makeParty(id: string, name: string, batch: number, school: string, cour
     mobileLast4: last4,
     spouse,
     children: kids,
+    parents: 0,
     extraSpouse: 0,
     extraKids: 0,
     partySize: 1 + (spouse === 'no' ? 0 : 1) + kids,

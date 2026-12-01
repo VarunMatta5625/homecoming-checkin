@@ -14,7 +14,7 @@ import type { Checkpoint } from '../lib/types.ts'
 import { prefs } from '../lib/prefs.ts'
 import { arrivalSeries, computeStats, counterRows, filterOn, filterOptions, matches, NO_FILTER, pct, stageTally, type Filter, type Row, type Stats } from '../lib/stats.ts'
 import { createStore } from '../lib/store.ts'
-import { kickSync, retryFailed } from '../lib/sync.ts'
+import { kickSync, retryFailed, syncWhileOpen } from '../lib/sync.ts'
 import { Card, Donut, Grid, GridKey, Legend, Pair, ProgressRow, SortToggle, StackBar, Timeline, type Seg as SegData } from './StatsCharts.tsx'
 import { FilterSheet } from './StatsFilter.tsx'
 
@@ -50,6 +50,7 @@ export function StatsScreen() {
   const [compact, setCompact] = useState(false)
   const [toast, setToast] = useState<{ title: string; sub: string; undo: Filter } | null>(null)
 
+  useEffect(() => syncWhileOpen(), [])
   useEffect(() => {
     // Shrinks once scrolled a little, and grows back only near the top, so it can't flicker at the edge.
     const on = () => setCompact((c) => (c ? window.scrollY > 24 : window.scrollY > 150))

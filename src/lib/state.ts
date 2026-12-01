@@ -18,8 +18,8 @@ export const leftOf = (cap: Kinds, used: Kinds): Kinds => ({
   parents: Math.max(0, cap.parents - used.parents),
 })
 
-/** The party as registered: the alumnus, a spouse if the guest list says yes or maybe, the kids, plus whatever an admin added. Parents are never registered. */
-export const registeredKinds = (p: Party): Kinds => ({ alumnus: 1, spouse: (p.spouse === 'no' ? 0 : 1) + p.extraSpouse, kids: p.children + p.extraKids, parents: 0 })
+/** The party as registered: the alumnus, a spouse if the guest list says yes or maybe, the kids, plus whatever an admin added. Parents are on the guest list too (0 to 2). */
+export const registeredKinds = (p: Party): Kinds => ({ alumnus: 1, spouse: (p.spouse === 'no' ? 0 : 1) + p.extraSpouse, kids: p.children + p.extraKids, parents: p.parents })
 
 /** A head count with no breakdown (an older phone, an old row): alumnus first, then spouse, then kids. Same rule as the server. */
 export function splitHeads(heads: number, cap: Kinds): Kinds {

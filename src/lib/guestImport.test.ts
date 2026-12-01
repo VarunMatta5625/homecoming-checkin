@@ -3,13 +3,25 @@ import { describe, expect, it } from 'vitest'
 import { getCampus } from './campus.ts'
 import { checkGuestFile, parseCsv, templateCsv } from './guestImport.ts'
 
-const HEAD = 'Name,Batch year,Mobile,School,Department,Course,Email,Spouse,Children,Parking,Accommodation'
+const HEAD = 'Name,Batch year,Mobile,School,Department,Course,Email,Spouse,Children,Parents,Parking,Accommodation'
 const year = () => String(getCampus().minBatchYear + 1)
 const line = (over: Partial<Record<string, string>> = {}) => {
-  const v = { Name: 'Ravi Kumar', 'Batch year': year(), Mobile: '9876543210', School: '', Department: '', Course: '', Email: '', Spouse: '', Children: '', Parking: '', Accommodation: '', ...over }
+  const v = { Name: 'Ravi Kumar', 'Batch year': year(), Mobile: '9876543210', School: '', Department: '', Course: '', Email: '', Spouse: '', Children: '', Parents: '', Parking: '', Accommodation: '', ...over }
   return HEAD.split(',').map((h) => v[h as keyof typeof v]).join(',')
 }
 const check = (...lines: string[]) => checkGuestFile([HEAD, ...lines].join('\r\n'))
+
+describe('Parents column', () => {
+  it('is optional: a file without it still works, and blank means 0', () => {
+    expect(checkGuestFile('Name,Batch year,Mobile\r\nRavi Kumar,' + year() + ',9876543210').rows[0]!.guest).toMatchObject({ parents: 0 })
+    expect(check(line()).rows[0]!.guest).toMatchObject({ parents: 0 })
+  })
+  it('takes 0 to 2 and refuses the rest', () => {
+    expect(check(line({ Parents: '2' })).rows[0]!.guest).toMatchObject({ parents: 2 })
+    for (const bad of ['3', '-1', '1.5', 'two']) expect(check(line({ Parents: bad })).rows[0]!.errors.join(' ')).toMatch(/Parents must be/)
+  })
+  it('is in the template', () => expect(templateCsv()).toContain('Parents'))
+})
 
 describe('parseCsv', () => {
   it('handles quotes, doubled quotes, line breaks inside quotes, CRLF, BOM', () => {

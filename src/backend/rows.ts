@@ -19,6 +19,7 @@ export const toParty = (r: Row): Party => ({
   mobileLast4: r.mobile_last4 ?? '',
   spouse: r.spouse,
   children: r.children,
+  parents: r.parents ?? 0,
   extraSpouse: r.extra_spouse ?? 0,
   extraKids: r.extra_kids ?? 0,
   partySize: r.party_size,

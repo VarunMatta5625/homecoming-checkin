@@ -62,6 +62,16 @@ describe('allowance', () => {
     const later = allowance(partyState(party(), [ev('x', 'entry', 1, T0, { alumnus: 1, spouse: 0, kids: 0, parents: 1 })]), 'dinner', false)
     expect(aboveList(later, K(0, 0, 0, 1))).toBe(false)
   })
+  it('counts parents on the list as registered: no reason up to the list, a reason above it, 2 in all for a volunteer', () => {
+    const pt = party({ parents: 1 })
+    const a = allowance(partyState(pt, []), 'entry', false)
+    expect(a.registered.parents).toBe(1)
+    expect(a.due.parents).toBe(1)
+    expect(a.left.parents).toBe(2)
+    expect(aboveList(a, K(1, 0, 0, 1))).toBe(false)
+    expect(aboveList(a, K(1, 0, 0, 2))).toBe(true)
+    expect(allowance(partyState(party({ parents: 2 }), []), 'entry', false).left.parents).toBe(2)
+  })
   it('names kids and parents even when there are none', () => {
     expect(describeAll(K(1, 0, 0, 0))).toBe('alumnus, kids 0, parents 0')
     expect(describeAll(K(1, 1, 2, 1))).toBe('alumnus, spouse, kids 2, parents 1')

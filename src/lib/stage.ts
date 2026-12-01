@@ -31,7 +31,7 @@ export interface Allowance {
   stage: Checkpoint
   /** The stage before, or null at a campus's first stage. */
   before: Checkpoint | null
-  /** The party as registered (parents are never on the list). */
+  /** The party as registered: alumnus, spouse, kids and parents on the guest list. */
   registered: Kinds
   /** Most this stage may reach. At the first stage kids and parents can go above the list, up to the person's limit. */
   cap: Kinds
@@ -56,8 +56,8 @@ export function allowance(state: PartyState, stage: Checkpoint, securityStep: bo
 /** ready: someone expected can be checked in now. done: everyone expected has been. blocked: the stage before has not cleared anyone. */
 export const checkInView = (a: Allowance): 'ready' | 'done' | 'blocked' => (headsOf(a.due) > 0 ? 'ready' : headsOf(a.counted) > 0 ? 'done' : 'blocked')
 
-/** Does this check-in put kids above the guest list, or add any parents? Only the first stage can; everyone but an admin then gives a reason. */
-export const aboveList = (a: Allowance, who: Kinds): boolean => !a.before && ((who.kids > 0 && a.counted.kids + who.kids > a.registered.kids) || who.parents > 0)
+/** Does this check-in put kids or parents above the guest list? Only the first stage can; everyone but an admin then gives a reason. */
+export const aboveList = (a: Allowance, who: Kinds): boolean => !a.before && ((who.kids > 0 && a.counted.kids + who.kids > a.registered.kids) || (who.parents > 0 && a.counted.parents + who.parents > a.registered.parents))
 
 /** "alumnus, spouse, 2 kids, 1 parent" */
 export function describeKinds(k: Kinds): string {

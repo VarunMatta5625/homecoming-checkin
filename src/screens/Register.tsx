@@ -5,7 +5,7 @@ import { Screen } from '../components/layout.tsx'
 import { ActionSheet, Btn, Chip, Group, Icon, ParkingChip, Seg, Sheet, Stepper, Banner } from '../components/ui.tsx'
 import { Wheel } from '../components/Wheel.tsx'
 import { getCampus, useCampus } from '../lib/campus.ts'
-import { REGISTER_MAX_KIDS } from '../lib/config.ts'
+import { MAX_PARENTS, REGISTER_MAX_KIDS } from '../lib/config.ts'
 import { findPossibleDuplicate, registerOnSpot } from '../lib/actions.ts'
 import { firstName, fmtTime, mobileDigits, partyDesc } from '../lib/format.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
@@ -22,9 +22,10 @@ export interface Form {
   course: string
   spouse: Ynm
   children: number
+  parents: number
   parking: Parking
 }
-const EMPTY: Form = { name: '', mobile: '', email: '', batchYear: null, school: null, course: '', spouse: 'no', children: 0, parking: 'none' }
+const EMPTY: Form = { name: '', mobile: '', email: '', batchYear: null, school: null, course: '', spouse: 'no', children: 0, parents: 0, parking: 'none' }
 const yearsOf = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i)
 
 type Errors = Partial<Record<'name' | 'mobile' | 'email' | 'batchYear' | 'school' | 'course', string>>
@@ -62,7 +63,7 @@ export function RegisterScreen() {
     if (tried) setErrors(validate(next, campus.minBatchYear, campus.maxBatchYear))
   }
   const dirty = JSON.stringify(form) !== JSON.stringify(EMPTY)
-  const size = 1 + (form.spouse === 'no' ? 0 : 1) + form.children
+  const size = 1 + (form.spouse === 'no' ? 0 : 1) + form.children + form.parents
 
   const create = async (duplicateOf: string | null) => {
     if (busy) return
@@ -78,6 +79,7 @@ export function RegisterScreen() {
         course: form.course,
         spouse: form.spouse,
         children: form.children,
+        parents: form.parents,
         parking: form.parking,
         duplicateOf,
       })
@@ -161,6 +163,10 @@ export function RegisterScreen() {
           <div className="cell">
             <span className="grow">Children</span>
             <Stepper value={form.children} min={0} max={REGISTER_MAX_KIDS} onChange={(n) => set('children', n)} label="Children" />
+          </div>
+          <div className="cell">
+            <span className="grow">Parents</span>
+            <Stepper value={form.parents} min={0} max={MAX_PARENTS} onChange={(n) => set('parents', n)} label="Parents" />
           </div>
         </Group>
 
@@ -269,7 +275,7 @@ function PassView({ party, at, offline, onAgain }: { party: Party; at: number; o
           <Chip icon="users">Party of {party.partySize}</Chip>
           <ParkingChip parking={party.parking} />
         </div>
-        <span className="t-cap muted center">{partyDesc(party.spouse, party.children)}</span>
+        <span className="t-cap muted center">{partyDesc(party.spouse, party.children, party.parents)}</span>
       </div>
       {offline && (
         <div style={{ marginTop: 16 }}>

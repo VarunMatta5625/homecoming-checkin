@@ -5,6 +5,10 @@ import { auditLine, clearPhraseMatches } from './audit.ts'
 const entry = (kind: AuditKind, over: Partial<AuditEntry> = {}): AuditEntry => ({ key: 'a1', atUs: 1, actor: 'Asha', kind, subject: null, partyId: null, reason: null, n: 1, extra: {}, ...over })
 
 describe('auditLine', () => {
+  it('says who came on a check-in, and the reason for adding above the list', () => {
+    const l = auditLine(entry('checkin', { subject: 'Priya Raghavan', reason: 'Guest brought family', extra: { qty: 6, counter: 'GATE-2', alumnus: 1, spouse: 1, kids: 3, parents: 1 } }), (c) => 'Gate desk ' + c.slice(-1))
+    expect(l.detail).toBe('alumnus, spouse, 3 kids, 1 parent · Gate desk 2 · Reason: Guest brought family')
+  })
   it('words a check-in with the party and the gate', () => {
     const l = auditLine(entry('checkin', { subject: 'Priya Raghavan', extra: { qty: 3, counter: 'GATE-2' } }), (c) => 'Gate desk ' + c.slice(-1))
     expect(l.title).toBe('Checked in · Priya Raghavan')

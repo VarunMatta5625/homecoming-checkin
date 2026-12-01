@@ -37,6 +37,8 @@ export const MAX_BATCH_YEAR = EVENT_YEAR
 export const MAX_CHILDREN = 6
 /** Most kids the on-spot Register form takes. Same as the door limit for a volunteer. */
 export const REGISTER_MAX_KIDS = 3
+/** Most parents on one registration, in the guest list file and in the on-spot form. */
+export const MAX_PARENTS = 2
 /** Most kids and parents one pass can have counted at the campus's first stage. A volunteer or staff gets the small limit (with a reason above the guest list); an admin the large one. The server enforces the same numbers. */
 export const DOOR_LIMITS = {
   volunteer: { kids: 3, parents: 2 },

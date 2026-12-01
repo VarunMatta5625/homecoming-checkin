@@ -1096,3 +1096,71 @@ begin
               and has_function_privilege('authenticated', oid, 'execute')) = 0, 'the stage totals helper is still closed to signed-in users');
   raise notice 'MIGRATION 21 CHECKS PASSED';
 end $t$;
+
+-- Migration 22: parents on the guest list, and the audit log's kinds.
+do $t$
+declare
+  r jsonb; d4 uuid := gen_random_uuid(); one uuid := '00000000-0000-0000-0000-0000000000e1'; two uuid := '00000000-0000-0000-0000-0000000000e2';
+  e text; found boolean;
+begin
+  update event_settings set security_step = false, campus_code = 'VSKP', campus_name = 'Visakhapatnam';
+  insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children, parents) values
+    (one, 'GH26-M22A', 'tok-m22a', 'Parent One', 2007, 'no', 1, 1),
+    (two, 'GH26-M22B', 'tok-m22b', 'Parent Two', 2008, 'yes', 0, 2);
+  perform _ok((select party_size = 3 from parties where id = one) and (select party_size = 4 from parties where id = two), 'party_size counts registered parents');
+  e := _try($q$insert into parties (id, pass_code, qr_token, lead_name, batch_year, parents) values (gen_random_uuid(), 'GH26-M22X', 'tok-m22x', 'Too Many', 2007, 3)$q$);
+  perform _ok(e like '%parents%', 'a registration with 3 parents is refused by the table (' || coalesce(e, 'no error') || ')');
+  perform _ok(not has_table_privilege('authenticated', 'public.party_state', 'INSERT') and has_table_privilege('authenticated', 'public.party_state', 'SELECT'), 'party_state is still SELECT-only after the re-create');
+
+  -- Check-in: what the list registered needs no reason; above it needs one, up to 2 for a volunteer
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(two, 'entry', 1, 1, 0, null, d4, 0, '{"parents":2,"qty":4}')));
+  perform _ok(r->0->>'status' = 'accepted', 'a registered party of alumnus, spouse and 2 parents checks in with no reason');
+  r := push_batch(jsonb_build_array(_evc(one, 'entry', 1, 0, 1, null, d4, 0, '{"parents":1,"qty":3}')));
+  perform _ok(r->0->>'status' = 'accepted', 'one registered parent needs no reason');
+  r := push_batch(jsonb_build_array(_evc(one, 'entry', 0, 0, 0, null, d4, 0, '{"parents":1,"qty":1}')));
+  perform _ok(r->0->>'reason' like 'A reason is required%', 'a second parent above the list needs a reason');
+  r := push_batch(jsonb_build_array(_evc(one, 'entry', 0, 0, 0, null, d4, 0, '{"parents":1,"qty":1,"reason":"Guest brought family"}')));
+  perform _ok(r->0->>'status' = 'accepted', 'and is taken with a reason');
+  r := push_batch(jsonb_build_array(_evc(one, 'entry', 0, 0, 0, null, d4, 0, '{"parents":1,"qty":1,"reason":"Guest brought family"}')));
+  perform _ok(r->0->>'reason' like 'Only 2 parents on this pass%', 'a third parent is refused for a volunteer');
+  perform _back();
+
+  -- Update cannot touch parents; import and on-spot are bounded
+  perform _as('staff@homecoming.test');
+  perform _ok(_try('select update_party(''' || one || ''', ''{"parents": 2}''::jsonb, ''fix'')') like '%only be raised by an admin%', 'staff cannot change the registered parents');
+  perform _back();
+  perform _as('admin@homecoming.test');
+  r := admin_import_guests('parents.csv', jsonb_build_array(jsonb_build_object('name', 'Import Parents', 'batchYear', 2001, 'school', 'School of Law',
+    'mobile', '+91 9000030001', 'spouse', 'no', 'children', 1, 'parents', 2, 'parking', 'none')), false);
+  perform _ok((select parents = 2 and party_size = 4 from parties where lead_name = 'Import Parents'), 'the guest list import takes parents');
+  e := _try($q$select admin_import_guests('bad.csv', jsonb_build_array(jsonb_build_object('name', 'Bad Parents', 'batchYear', 2001, 'mobile', '9000030002', 'parents', 3)), false)$q$);
+  perform _ok(e like '%parents must be a number from 0 to 2%', 'an import with 3 parents is refused');
+  perform _ok((select bool_and(x ? 'parents') from jsonb_array_elements(admin_export_passes()) x), 'the pass export carries parents');
+  found := exists (select 1 from jsonb_array_elements(audit_feed(200)->'entries') x
+                   where x->>'kind' = 'checkin' and x->'extra'->>'parents' = '2' and x->'extra'->>'spouse' = '1');
+  perform _ok(found, 'the audit feed says who came on a check-in: alumnus, spouse, kids and parents');
+  found := exists (select 1 from jsonb_array_elements(audit_feed(200)->'entries') x where x->>'kind' = 'checkin' and x->>'reason' = 'Guest brought family');
+  perform _ok(found, 'and keeps the reason for adding above the list');
+  perform _back();
+
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'party', 'payload', jsonb_build_object(
+    'party', jsonb_build_object('id', gen_random_uuid(), 'passCode', 'GH26-M22C', 'qrToken', 'tok-m22c', 'leadName', 'Spot Parents', 'batchYear', 2010,
+      'school', 'School of Science', 'course', 'B.Tech', 'spouse', 'no', 'children', 3, 'parents', 3, 'parking', 'none'),
+    'contact', jsonb_build_object('mobile', '9000030003', 'email', null)))));
+  perform _ok(r->0->>'status' = 'rejected' and r->0->>'reason' like 'Parents: 0 to 2%', 'an on-spot guest with 3 parents is refused');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'party', 'payload', jsonb_build_object(
+    'party', jsonb_build_object('id', gen_random_uuid(), 'passCode', 'GH26-M22D', 'qrToken', 'tok-m22d', 'leadName', 'Spot Kids', 'batchYear', 2010,
+      'school', 'School of Science', 'course', 'B.Tech', 'spouse', 'no', 'children', 4, 'parents', 0, 'parking', 'none'),
+    'contact', jsonb_build_object('mobile', '9000030004', 'email', null)))));
+  perform _ok(r->0->>'status' = 'rejected' and r->0->>'reason' like 'Kids: 0 to 3%', 'an on-spot guest with 4 kids is refused');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'party', 'payload', jsonb_build_object(
+    'party', jsonb_build_object('id', gen_random_uuid(), 'passCode', 'GH26-M22E', 'qrToken', 'tok-m22e', 'leadName', 'Spot Fine', 'batchYear', 2010,
+      'school', 'School of Science', 'course', 'B.Tech', 'spouse', 'no', 'children', 3, 'parents', 2, 'parking', 'none'),
+    'contact', jsonb_build_object('mobile', '9000030005', 'email', null)))));
+  perform _ok(r->0->>'status' = 'accepted', 'an on-spot guest with 3 kids and 2 parents is accepted');
+  perform _back();
+  perform _ok((select parents = 2 and party_size = 6 from parties where lead_name = 'Spot Fine'), 'and keeps its parents');
+  raise notice 'MIGRATION 22 CHECKS PASSED';
+end $t$;

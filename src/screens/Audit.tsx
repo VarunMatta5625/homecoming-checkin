@@ -4,7 +4,7 @@ import type { AuditEntry, AuditPage } from '../backend/types.ts'
 import { Banner, Btn, Empty, Group, Icon, Sheet } from '../components/ui.tsx'
 import { auditLine, clearPhraseMatches, CLEAR_PHRASE } from '../lib/audit.ts'
 import { counterLabel } from '../lib/counters.ts'
-import { fmtDateTime } from '../lib/format.ts'
+import { fmtDateTime, fmtTime } from '../lib/format.ts'
 import { Page } from '../components/layout.tsx'
 
 const TONE = {
@@ -14,6 +14,7 @@ const TONE = {
 } as const
 
 const PAGE = 100
+const REFRESH_MS = 6000
 
 /** Admin: everything the server has logged, newest first, from the start (or from the last clear) to now. */
 export function AuditScreen() {
@@ -23,6 +24,7 @@ export function AuditScreen() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [clearing, setClearing] = useState(false)
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null)
 
   const load = async (after?: AuditEntry) => {
     setLoading(true)
@@ -42,11 +44,32 @@ export function AuditScreen() {
     void load()
   }, [])
 
+  /** New lines arrive on their own: the newest page is fetched every few seconds and put in front, older pages already loaded stay. */
+  useEffect(() => {
+    const t = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const p = await backend.auditFeed()
+        setPage(p)
+        setEntries((prev) => {
+          const last = p.entries[p.entries.length - 1]
+          const older = p.entries.length < PAGE || !last ? [] : prev.filter((e) => e.atUs < last.atUs || (e.atUs === last.atUs && e.key < last.key))
+          return [...p.entries, ...older]
+        })
+        setUpdatedAt(Date.now())
+      } catch {
+        /* offline: the list stays as it is, and the next round tries again */
+      }
+    }, REFRESH_MS)
+    return () => clearInterval(t)
+  }, [])
+
   return (
     <Page title="Audit log">
       <Banner kind="info" icon="history">
         {page?.since ? 'Showing activity since ' + fmtDateTime(page.since) + ', when the log was cleared. Older records are kept in the database.' : 'Showing everything from the start: check-ins, undos, edits, imports, contact lookups and changes to who can sign in.'}
       </Banner>
+      {updatedAt && <p className="t-cap muted" style={{ margin: '8px 0 0' }}>Live · updates every few seconds · last at {fmtTime(updatedAt)}</p>}
       {error && <div className="err-msg" style={{ marginTop: 12 }}><Icon name="alert" size="s" />{error}</div>}
       <div style={{ height: 16 }} />
       {page && entries.length === 0 && !error && <Empty icon="history" title="Nothing logged yet" body="Check-ins, undos and changes will show up here with who did them and why." />}

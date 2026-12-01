@@ -137,6 +137,7 @@ export interface RegisterInput {
   course: string
   spouse: Ynm
   children: number
+  parents: number
   parking: Parking
   duplicateOf: string | null
 }
@@ -168,9 +169,10 @@ export async function registerOnSpot(input: RegisterInput) {
     mobileLast4: mobile.slice(-4),
     spouse: input.spouse,
     children: input.children,
+    parents: input.parents,
     extraSpouse: 0,
     extraKids: 0,
-    partySize: 1 + (input.spouse === 'no' ? 0 : 1) + input.children,
+    partySize: 1 + (input.spouse === 'no' ? 0 : 1) + input.children + input.parents,
     parking: input.parking,
     possibleDuplicateOf: input.duplicateOf,
     deletedAt: null,

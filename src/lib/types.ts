@@ -20,6 +20,8 @@ export interface Party {
   mobileLast4: string
   spouse: Ynm
   children: number
+  /** The alumnus's parents on the guest list (0 to 2). Parents can also be counted at the door above this. */
+  parents: number
   /** Spouses and kids added by an admin on top of the guest list (the registered party can only grow that way). */
   extraSpouse: number
   extraKids: number

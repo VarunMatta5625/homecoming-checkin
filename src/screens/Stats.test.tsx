@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('../lib/hooks.ts', () => ({ useRoster: () => h.roster, useSyncStatus: () => h.status, useNow: () => h.now }))
 vi.mock('../lib/prefs.ts', () => ({ prefs: { use: () => ({ lastSyncAt: h.lastSyncAt }) } }))
-vi.mock('../lib/sync.ts', () => ({ kickSync: h.kickSync, retryFailed: h.retryFailed }))
+vi.mock('../lib/sync.ts', () => ({ kickSync: h.kickSync, retryFailed: h.retryFailed, syncWhileOpen: () => () => {} }))
 // The real Screen pulls in the backend, sync and session. Only its title and children matter here.
 vi.mock('../components/layout.tsx', () => ({ Screen: ({ title, children }: { title?: string; children: React.ReactNode }) => <main><h1>{title}</h1>{children}</main> }))
 

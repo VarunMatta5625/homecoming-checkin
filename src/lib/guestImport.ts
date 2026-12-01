@@ -1,5 +1,5 @@
 import { getCampus } from './campus.ts'
-import { MAX_CHILDREN, schoolShort } from './config.ts'
+import { MAX_CHILDREN, MAX_PARENTS, schoolShort } from './config.ts'
 
 /** One guest, in the shape admin_import_guests takes. */
 export interface GuestRow {
@@ -12,6 +12,7 @@ export interface GuestRow {
   email: string | null
   spouse: 'no' | 'yes' | 'maybe'
   children: number
+  parents: number
   parking: 'none' | 'two_wheeler' | 'four_wheeler'
   accommodation: 'no' | 'yes' | 'maybe' | null
 }
@@ -39,6 +40,7 @@ export const fields = (): Field[] => {
   { header: 'Email', required: false, allowed: 'A normal email address, or blank.', example: 'ravi@example.com' },
   { header: 'Spouse', required: false, allowed: 'Yes, No or Maybe. Blank means No.', example: 'Yes' },
   { header: 'Children', required: false, allowed: 'A whole number from 0 to ' + MAX_CHILDREN + '. Blank means 0.', example: '2' },
+  { header: 'Parents', required: false, allowed: 'A whole number from 0 to ' + MAX_PARENTS + '. Blank means 0.', example: '1' },
   { header: 'Parking', required: false, allowed: 'None, 2-wheeler or 4-wheeler. Blank means None.', example: '4-wheeler' },
   { header: 'Accommodation', required: false, allowed: 'Yes, No or Maybe, or blank.', example: 'No' },
   ]
@@ -203,6 +205,10 @@ export function checkGuestFile(text: string): FileReport {
     const kids = kidsText === '' ? 0 : /^\d{1,2}$/.test(kidsText) ? Number(kidsText) : NaN
     if (!(kids >= 0 && kids <= MAX_CHILDREN)) errors.push('Children must be a whole number from 0 to ' + MAX_CHILDREN + ', not “' + kidsText + '”.')
 
+    const parentsText = get(cells, 'Parents')
+    const parents = parentsText === '' ? 0 : /^\d$/.test(parentsText) ? Number(parentsText) : NaN
+    if (!(parents >= 0 && parents <= MAX_PARENTS)) errors.push('Parents must be a whole number from 0 to ' + MAX_PARENTS + ', not “' + parentsText + '”.')
+
     const parkText = get(cells, 'Parking')
     const parking = PARKING[squash(parkText)]
     if (!parking) errors.push('Parking must be None, 2-wheeler or 4-wheeler, not “' + parkText + '”.')
@@ -230,6 +236,7 @@ export function checkGuestFile(text: string): FileReport {
           email: email || null,
           spouse: spouse!,
           children: kids,
+          parents,
           parking: parking!,
           accommodation: acc ?? null,
         }
@@ -252,13 +259,14 @@ export interface PassRow {
   mobile_last4: string
   spouse: string
   children: number
+  parents: number
   party_size: number
   parking: string
   mobile: string | null
   email: string | null
 }
 
-const PASS_COLUMNS: (keyof PassRow)[] = ['pass_code', 'qr_token', 'lead_name', 'batch_year', 'school', 'department', 'course', 'mobile_last4', 'spouse', 'children', 'party_size', 'parking', 'mobile', 'email']
+const PASS_COLUMNS: (keyof PassRow)[] = ['pass_code', 'qr_token', 'lead_name', 'batch_year', 'school', 'department', 'course', 'mobile_last4', 'spouse', 'children', 'parents', 'party_size', 'parking', 'mobile', 'email']
 export const passListCsv = (rows: PassRow[]) => toCsv(PASS_COLUMNS, rows.map((r) => PASS_COLUMNS.map((c) => r[c])))
 
 /** Saves text as a file on the user's computer. */
