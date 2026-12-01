@@ -47,7 +47,6 @@ export default function App() {
 function Shell() {
   const role = prefs.use().session
   const { account } = ui.use()
-  const staff = hasRole(role, 'staff')
   const admin = hasRole(role, 'admin')
   // Staff see Stats and nothing else: one route, no tab bar.
   if (isViewer(role)) {
@@ -72,8 +71,8 @@ function Shell() {
         <Route path="/register" element={<RegisterScreen />} />
         <Route path="/activity" element={<ActivityScreen />} />
         <Route path="/guest/:id" element={<GuestDetailScreen />} />
-        {staff && <Route path="/stats" element={<StatsScreen />} />}
-        {staff && <Route path="/stats/review" element={<ReviewScreen />} />}
+        {admin && <Route path="/stats" element={<StatsScreen />} />}
+        {admin && <Route path="/stats/review" element={<ReviewScreen />} />}
         {admin && (Object.keys(ADMIN_SCREENS) as AdminPath[]).map((path) => {
           const Screen = ADMIN_SCREENS[path]
           return <Route key={path} path={path} element={<Screen />} />

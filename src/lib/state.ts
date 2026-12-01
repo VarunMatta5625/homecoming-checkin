@@ -56,9 +56,6 @@ export interface PartyState {
   entered: boolean
   enteredAt: number | null
   headcount: number | null
-  enteredCounter: string | null
-  enteredBy: string | null
-  possibleDuplicate: boolean
   needsReview: boolean
 }
 
@@ -79,7 +76,6 @@ export function partyState(party: Party, events: ScanEvent[]): PartyState {
     stages[cp] = { ...sum, heads: headsOf(sum), firstAt: first?.clientAt ?? null, firstCounter: first?.counter ?? null, firstBy: first?.actorName ?? null, byCounter }
   }
   const entry = stages.entry
-  const possibleDuplicate = party.possibleDuplicateOf !== null
   return {
     partyId: party.id,
     entitled: party.partySize,
@@ -88,10 +84,7 @@ export function partyState(party: Party, events: ScanEvent[]): PartyState {
     entered: entry.heads > 0,
     enteredAt: entry.firstAt,
     headcount: entry.heads > 0 ? entry.heads : null,
-    enteredCounter: entry.firstCounter,
-    enteredBy: entry.firstBy,
-    possibleDuplicate,
-    needsReview: possibleDuplicate,
+    needsReview: party.possibleDuplicateOf !== null,
   }
 }
 

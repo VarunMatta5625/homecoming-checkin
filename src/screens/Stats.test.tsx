@@ -110,8 +110,8 @@ describe('states before there are numbers', () => {
     const ps = [party({ children: 1 }), party()]
     load(ps, [])
     mount()
-    expect(tiles()).toEqual(['0On campus now', '0%0 of 3 arrived', '0Review'])
-    expect(screen.getByText('0 of 3 guests have checked in.')).toBeTruthy()
+    expect(tiles()).toEqual(['0Arrived', '0%of 3 expected', '0Review'])
+    expect(screen.getByText('No one has arrived yet.')).toBeTruthy()
   })
 })
 
@@ -120,7 +120,7 @@ describe('header tiles and footer', () => {
     const { parties, events } = scenario()
     load(parties, events)
     mount()
-    expect(tiles()).toEqual(['7On campus now', '70%7 of 10 arrived', '1 Review ›'])
+    expect(tiles()).toEqual(['7Arrived', '70%of 10 expected', '1 Review ›'])
   })
   it('the Review tile goes to the review screen', () => {
     const { parties, events } = scenario()
@@ -213,30 +213,20 @@ describe('alerts', () => {
 })
 
 describe('Entry tab', () => {
-  it('shows the donut and how many of the expected people arrived', () => {
+  it('shows how far arrivals are from the goal', () => {
     const { parties, events } = scenario()
     load(parties, events)
     mount()
-    expect(screen.getByRole('heading', { name: 'Arrived of 10 expected' })).toBeTruthy()
-    expect(screen.getByRole('img', { name: '70 percent arrived' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Arrival goal' })).toBeTruthy()
+    expect(document.body.textContent).toMatch(/1 more to reach 80% \(8 people\)\./)
   })
-  it('shows who is here by kind, from real counts, and the funnel of stages', () => {
+  it('shows who has arrived by kind, from real counts', () => {
     const { parties, events } = scenario()
     load(parties, events)
     mount()
     expect(screen.getByRole('img', { name: 'Registered: 5 alumni, 2 spouses, 3 kids, 0 parents' })).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'Checked in: 4 alumni, 1 spouses, 2 kids, 0 parents' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Event check-in: 7 of 10 arrived' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Dinner: 0 of 10 arrived' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Arrived: 4 alumni, 1 spouses, 2 kids, 0 parents' })).toBeTruthy()
     expect(screen.queryByText(/estimated/)).toBeNull()
-  })
-  it('splits walk-ins from pre-registered by people, and says how many parties', () => {
-    const { parties, events } = scenario()
-    load(parties, events)
-    mount()
-    const legend = [...document.querySelectorAll('.lgd span')].map((s) => s.textContent)
-    expect(legend).toContain('Pre-registered 5 · 71%')
-    expect(legend).toContain('Walk-ins 2 · 29% · 1 party')
   })
   it('says how many more people it takes to reach the 80% goal', () => {
     const ps = Array.from({ length: 4 }, () => party({ children: 5 }))
@@ -248,7 +238,7 @@ describe('Entry tab', () => {
     const p = party({ children: 1 })
     load([p], [ev(p.id, 'entry', 2, T0)])
     mount()
-    expect(tiles()[1]).toBe('100%2 of 2 arrived')
+    expect(tiles()[1]).toBe('100%of 2 expected')
     expect(document.body.textContent).toMatch(/The 80% goal \(2 people\) is reached\./)
   })
 })
@@ -285,7 +275,7 @@ describe('Breakdown tab', () => {
   })
   it('puts everyone on campus in the right decade', () => {
     open()
-    expect(screen.getByRole('img', { name: 'On campus by decade: 2010s 7' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Arrived by decade: 2010s 7' })).toBeTruthy()
   })
   it('limits to six years until asked', () => {
     const ps = [2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008].map((y) => party({ batchYear: y }))
@@ -303,7 +293,7 @@ describe('Breakdown tab', () => {
     load([party({ children: 1 }), party({ batchYear: 2011 })], [])
     mount()
     click(tab('Guests'))
-    expect(screen.getByRole('img', { name: /^On campus by decade:/ })).toBeTruthy()
+    expect(screen.getByRole('img', { name: /^Arrived by decade:/ })).toBeTruthy()
   })
 })
 
@@ -327,7 +317,7 @@ describe('filtering', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByText(/Filtered:/).textContent).toBe('Filtered: 2010')
     expect(screen.getByText('Partial numbers')).toBeTruthy()
-    expect(tiles()).toEqual(['5On campus now', '83%5 of 6 arrived', '1 Review ›'])
+    expect(tiles()).toEqual(['5Arrived', '83%of 6 expected', '1 Review ›'])
     expect(screen.getByRole('button', { name: /^Year · 1/ })).toBeTruthy()
   })
   it('does not apply anything when the sheet is closed without applying', () => {
@@ -337,7 +327,7 @@ describe('filtering', () => {
     click(within(dlg).getByRole('checkbox', { name: /Science/ }))
     click(within(dlg).getByRole('button', { name: 'Close' }))
     expect(screen.queryByText(/Filtered:/)).toBeNull()
-    expect(tiles()[0]).toBe('7On campus now')
+    expect(tiles()[0]).toBe('7Arrived')
   })
   it('keeps the filter and the tab when you leave and come back', () => {
     open()
@@ -365,7 +355,7 @@ describe('filtering', () => {
     const card = screen.getByRole('heading', { name: 'By school' }).closest('section')!
     click(within(card).getByRole('button', { name: /^No school/ }))
     expect(screen.getByText(/Filtered:/).textContent).toBe('Filtered: No school')
-    expect(tiles()[1]).toBe('100%2 of 2 arrived')
+    expect(tiles()[1]).toBe('100%of 2 expected')
   })
   it('combines year and school when a grid cell is tapped', () => {
     open()
@@ -391,7 +381,7 @@ describe('filtering', () => {
     expect(screen.getByText(/Nobody from 2005 registered with Science/)).toBeTruthy()
     click(screen.getByRole('button', { name: 'Clear filters' }))
     expect(screen.queryByText('No guests match')).toBeNull()
-    expect(tiles()[0]).toBe('7On campus now')
+    expect(tiles()[0]).toBe('7Arrived')
   })
   it('Clear says how many guests are showing again, and Undo restores the filter', () => {
     open()
@@ -419,7 +409,8 @@ describe('filtering', () => {
     click(tab('Guests'))
     click(screen.getByRole('button', { name: '2015: 2 of 2 arrived' }))
     click(tab('Overview'))
-    expect(screen.getByRole('heading', { name: 'Arrived of 2 expected' })).toBeTruthy()
+    expect(document.querySelector('.st-tiles')!.textContent).toContain('2Arrived')
+    expect(document.body.textContent).toMatch(/goal \(2 people\) is reached/)
   })
 })
 
@@ -438,7 +429,7 @@ describe('compact header', () => {
     expect(document.querySelector('.st-tiles')).not.toBeNull() // under 150: still full
     scrollTo(200)
     const mini = screen.getByRole('button', { name: 'Show all numbers' })
-    expect(mini.textContent).toContain('7 here')
+    expect(mini.textContent).toContain('7 arrived')
     expect(mini.textContent).toContain('70% of 10')
     scrollTo(60)
     expect(screen.queryByRole('button', { name: 'Show all numbers' })).not.toBeNull() // hysteresis: still compact above 24

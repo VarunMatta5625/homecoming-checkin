@@ -36,11 +36,11 @@ export function AccessRemovedScreen() {
         title="Your access was removed"
         body={
           status.pending
-            ? 'An admin switched off this account, so this phone can no longer sync. ' + plural(status.pending, 'scan') + ' on this phone ' + (status.pending === 1 ? 'was' : 'were') + ' not sent and can’t be sent now. If this is a mistake, ask an admin to switch you back on and this screen will go away by itself.'
+            ? 'An admin switched off this account, so this phone can no longer sync. ' + plural(status.pending, 'change') + ' on this phone ' + (status.pending === 1 ? 'was' : 'were') + ' not sent and can’t be sent now. If this is a mistake, ask an admin to switch you back on and this screen will go away by itself.'
             : 'An admin switched off this account. Signing you out.'
         }
       >
-        {status.pending > 0 && <Btn kind="destructive" disabled={busy} onClick={out}>{busy ? 'Signing out…' : 'Sign out and delete unsent scans'}</Btn>}
+        {status.pending > 0 && <Btn kind="destructive" disabled={busy} onClick={out}>{busy ? 'Signing out…' : 'Sign out and delete unsent changes'}</Btn>}
       </Empty>
     </main>
   )

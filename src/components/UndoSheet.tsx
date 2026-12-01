@@ -39,7 +39,7 @@ export function UndoSheet({ event, who, detail, onClose, onUndone }: { event: Sc
       </Group>
       <Group header="Note (optional)">
         <label className="cell">
-          <input style={{ textAlign: 'left' }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note for staff" maxLength={140} aria-label="Note" />
+          <input style={{ textAlign: 'left' }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note for the audit log" maxLength={140} aria-label="Note" />
         </label>
       </Group>
       {error && <div className="err-msg"><Icon name="alert" size="s" />{error}</div>}

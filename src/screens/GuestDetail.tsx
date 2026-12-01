@@ -14,7 +14,7 @@ import { prefs } from '../lib/prefs.ts'
 import { hasRole, type Party, type ScanEvent } from '../lib/types.ts'
 import type { IconName } from '../components/sprite.ts'
 
-/** Staff only. The full number and email are fetched on tap, kept in this component only (never stored on the phone), and the server logs each lookup. */
+/** Admin only. The full number and email are fetched on tap, kept in this component only (never stored on the phone), and the server logs each lookup. */
 function ContactGroup({ partyId }: { partyId: string }) {
   const [state, setState] = useState<'idle' | 'loading' | 'none' | { mobile: string; email: string | null }>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -31,7 +31,7 @@ function ContactGroup({ partyId }: { partyId: string }) {
   }
   return (
     <>
-      <Group header="Contact" style={{ marginTop: 16 }} footer="Only staff see this. Opening it is saved in the audit log. It needs signal and is never kept on this phone.">
+      <Group header="Contact" style={{ marginTop: 16 }} footer="Only admins see this. Opening it is saved in the audit log. It needs signal and is never kept on this phone.">
         {typeof state === 'object' ? (
           <>
             <div className="cell"><Icon name="phone" size="m" style={{ color: 'var(--text2)' }} /><span className="grow">Mobile</span><a className="val" href={'tel:' + state.mobile.replace(/\s/g, '')}>{state.mobile}</a></div>
@@ -50,8 +50,7 @@ function ContactGroup({ partyId }: { partyId: string }) {
   )
 }
 
-function Timeline({ events, party, empty }: { events: ScanEvent[]; party: Party; empty: string }) {
-  if (!events.length) return <div className="tl"><div className="t-sub muted" style={{ padding: '12px 16px' }}>{empty}</div></div>
+function Timeline({ events, party }: { events: ScanEvent[]; party: Party }) {
   return (
     <div className="tl">
       {events.map((e) => {
@@ -91,7 +90,6 @@ export function GuestDetailScreen() {
     )
   const { party, events, state } = view
   const sorted = events.slice().sort((a, b) => a.clientAt - b.clientAt)
-  const staff = hasRole(session, 'staff')
   const admin = hasRole(session, 'admin')
 
   return (
@@ -125,20 +123,20 @@ export function GuestDetailScreen() {
           )
         })}
       </Group>
-      {sorted.length > 1 && <div style={{ marginTop: 12 }}><Timeline events={sorted} party={party} empty="" /></div>}
+      {sorted.length > 1 && <div style={{ marginTop: 12 }}><Timeline events={sorted} party={party} /></div>}
 
-      {staff && <ContactGroup key={party.id} partyId={party.id} />}
+      {admin && <ContactGroup key={party.id} partyId={party.id} />}
 
-      {staff ? (
+      {admin ? (
         <div className="px" style={{ paddingTop: 16 }}>
           <Btn kind="secondary" icon="wrench" onClick={() => setCorrect(true)}>Correct record</Btn>
-          {admin && <div style={{ height: 8 }} />}
-          {admin && <Btn kind="secondary" icon="user-plus" onClick={() => setAdding(true)}>Add to party</Btn>}
+          <div style={{ height: 8 }} />
+          <Btn kind="secondary" icon="user-plus" onClick={() => setAdding(true)}>Add to party</Btn>
         </div>
       ) : (
         <div className="note" style={{ marginTop: 16 }}>
           <Icon name="info" size="m" style={{ color: 'var(--text2)' }} />
-          <span>Something wrong? Ask a staff member to correct it.</span>
+          <span>Something wrong? Ask an admin to correct it.</span>
         </div>
       )}
       {adding && <AddToPartySheet party={party} onClose={() => setAdding(false)} onDone={() => setAdding(false)} />}

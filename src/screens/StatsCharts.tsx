@@ -81,20 +81,6 @@ export function Legend({ segs }: { segs: Seg[] }) {
   )
 }
 
-export function Donut({ arr, exp }: { arr: number; exp: number }) {
-  const r = 54
-  const c = 2 * Math.PI * r
-  const p = pct(arr, exp)
-  return (
-    <svg width="124" height="124" viewBox="0 0 124 124" role="img" aria-label={p + ' percent arrived'} style={{ flex: 'none' }}>
-      <circle cx="62" cy="62" r={r} fill="none" stroke="var(--track)" strokeWidth="16" />
-      <circle cx="62" cy="62" r={r} fill="none" stroke="var(--arr)" strokeWidth="16" strokeDasharray={(Math.min(1, exp ? arr / exp : 0) * c) + ' ' + c} transform="rotate(-90 62 62)" strokeLinecap="butt" />
-      <text x="62" y="64" textAnchor="middle" fontSize="28" fontWeight="700" fill="var(--text)" style={{ fontVariantNumeric: 'tabular-nums' }}>{p}%</text>
-      <text x="62" y="84" textAnchor="middle" fontSize="13" fill="var(--text2)">arrived</text>
-    </svg>
-  )
-}
-
 export interface GridData {
   years: number[]
   schools: string[]

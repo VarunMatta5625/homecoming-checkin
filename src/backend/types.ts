@@ -149,7 +149,7 @@ export interface Backend {
   /** Staff. The guest's full mobile and email, or null when the server has none yet (a guest registered on a phone that has not synced). The server records each lookup. */
   getContact(partyId: string): Promise<PartyContact | null>
   /** Admin. Adds spouses or kids to the registered party (audited, with the reason). */
-  raiseParty(partyId: string, addSpouse: number, addKids: number, reason: string): Promise<void>
+  raiseParty(partyId: string, add: { spouse: number; parents: number; kids: number }, reason: string): Promise<void>
   /** Admin. Sets how many counters a stage has (1 to 20) and returns that stage's counters. 'gate' is Event check-in. */
   setCounterCount(kind: Counter['kind'], count: number): Promise<Counter[]>
   /** Admin. Phones that have reported in, newest first. */

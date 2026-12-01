@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { Qr } from '../components/Qr.tsx'
 import { Screen } from '../components/layout.tsx'
 import { ActionSheet, Btn, Chip, Group, Icon, ParkingChip, Seg, Sheet, Stepper, Banner } from '../components/ui.tsx'
 import { Wheel } from '../components/Wheel.tsx'
 import { getCampus, useCampus } from '../lib/campus.ts'
+import { useRegistration } from '../lib/counters.ts'
 import { MAX_PARENTS, REGISTER_MAX_KIDS } from '../lib/config.ts'
 import { findPossibleDuplicate, registerOnSpot } from '../lib/actions.ts'
 import { firstName, fmtTime, mobileDigits, partyDesc } from '../lib/format.ts'
@@ -56,6 +57,7 @@ export function RegisterScreen() {
   const [pass, setPass] = useState<{ party: Party; at: number; offline: boolean } | null>(null)
   const status = useSyncStatus()
   const navigate = useNavigate()
+  const { allowed } = useRegistration()
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
     const next = { ...form, [k]: v }
@@ -100,6 +102,8 @@ export function RegisterScreen() {
     else await create(null)
   }
 
+  // New guests are registered where guests first come in. A phone at another counter goes back to scanning.
+  if (!allowed && !pass) return <Navigate to="/scan" replace />
   if (pass) return <PassView party={pass.party} at={pass.at} offline={pass.offline} onAgain={() => { setPass(null); setForm(EMPTY); setErrors({}); setTried(false) }} />
 
   const errCount = Object.keys(errors).length
@@ -161,8 +165,8 @@ export function RegisterScreen() {
             <Seg label="Spouse coming" value={form.spouse} onChange={(v) => set('spouse', v)} options={[{ value: 'no', label: 'No' }, { value: 'yes', label: 'Yes' }, { value: 'maybe', label: 'Maybe' }]} />
           </div>
           <div className="cell">
-            <span className="grow">Children</span>
-            <Stepper value={form.children} min={0} max={REGISTER_MAX_KIDS} onChange={(n) => set('children', n)} label="Children" />
+            <span className="grow">Kids</span>
+            <Stepper value={form.children} min={0} max={REGISTER_MAX_KIDS} onChange={(n) => set('children', n)} label="Kids" />
           </div>
           <div className="cell">
             <span className="grow">Parents</span>
@@ -170,7 +174,7 @@ export function RegisterScreen() {
           </div>
         </Group>
 
-        <Group header="Parking" style={{ marginTop: 20 }} footer={'Party of ' + size + (form.spouse === 'maybe' ? ' (spouse: Maybe)' : '') + '. One QR for everyone.' + (mobileDigits(form.mobile).length === 10 ? ' The pass is sent to +91 ' + mobileDigits(form.mobile).replace(/(\d{5})(\d{5})/, '$1 $2') + ' by SMS.' : '')}>
+        <Group header="Parking" style={{ marginTop: 20 }} footer={'Party of ' + size + (form.spouse === 'maybe' ? ' (spouse: Maybe)' : '') + '. One QR for everyone.'}>
           <div className="cell" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
             <Seg label="Parking" value={form.parking} onChange={(v) => set('parking', v)} options={[{ value: 'none', label: 'None' }, { value: 'two_wheeler', label: '2-wheeler' }, { value: 'four_wheeler', label: '4-wheeler' }]} />
           </div>
@@ -203,7 +207,7 @@ export function RegisterScreen() {
           <p className="t-body px5" style={{ margin: 0 }}>Someone with this mobile is already registered:</p>
           <div className="card" style={{ margin: '0 16px', padding: '14px 16px', background: 'var(--fill2)', display: 'flex', flexDirection: 'column', gap: 2 }}>
             <span className="t-head">{dup.leadName}</span>
-            <span className="t-sub muted">Batch {dup.batchYear} · {dup.course} · party of {dup.partySize}</span>
+            <span className="t-sub muted">Batch {dup.batchYear} · {dup.course} · Party of {dup.partySize}</span>
           </div>
           <div className="btns">
             <Btn onClick={() => leaveLayers(() => navigate('/guest/' + dup.id))}>Open that guest</Btn>

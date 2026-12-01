@@ -36,6 +36,14 @@ export function useStage(): Checkpoint {
   return useMemo(() => stageOfCounter(code, list), [code, list])
 }
 
+/** Where new guests are registered: only the campus's first stage, where a guest first comes in. `at` names that stage. */
+export function useRegistration(): { allowed: boolean; at: Checkpoint } {
+  const stage = useStage()
+  const { securityStep } = useCampus()
+  const at = stagesOf(securityStep)[0]!
+  return { allowed: stage === at, at }
+}
+
 /** The counters this campus can use, by stage in running order (Security only where the campus has it). */
 export function useCountersByStage(): { stage: Checkpoint; counters: Counter[] }[] {
   const list = useCounters()

@@ -33,8 +33,8 @@ describe('undoStatus', () => {
   it('keeps a scan stamped in the future closed (a clock that was set back)', () => {
     expect(undoStatus(scan(), me('volunteer'), none, T0 - 5000, here)).toBe('closed')
   })
-  it('lets staff and admins undo any scan at any time', () => {
-    for (const role of ['staff', 'admin'] as const) {
+  it('lets admins undo any scan at any time', () => {
+    for (const role of ['admin'] as const) {
       expect(undoStatus(scan({ actorId: 'u2', deviceId: 'other' }), me(role), none, T0 + 10 * W, here)).toBe('open')
     }
   })

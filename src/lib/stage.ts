@@ -5,6 +5,13 @@ import { hasRole, type Checkpoint, type Party, type ScanEvent, type Session } fr
 /** What each stage is called on screen. The codes stay (database and scans); only these words are shown. */
 export const STAGE_LABEL: Record<Checkpoint, string> = { security: 'Security', entry: 'Event check-in', dinner: 'Dinner' }
 
+/** What a guest is called once through each stage, and before: Search chips and filter. */
+export const STAGE_STATE: Record<Checkpoint, { done: string; todo: string }> = {
+  security: { done: 'Through Security', todo: 'Not through Security' },
+  entry: { done: 'Arrived', todo: 'Not arrived' },
+  dinner: { done: 'At dinner', todo: 'Not at dinner' },
+}
+
 /** The stages a campus runs, in order. Security exists at some campuses only. */
 export const stagesOf = (securityStep: boolean): Checkpoint[] => (securityStep ? ['security', 'entry', 'dinner'] : ['entry', 'dinner'])
 
@@ -15,8 +22,9 @@ export const nextStage = (stage: Checkpoint): Checkpoint | null => (stage === 's
 
 const kindsOf = (k: Kinds): Kinds => ({ alumnus: k.alumnus, spouse: k.spouse, kids: k.kids, parents: k.parents })
 
-/** Most kids and parents this person may count at a campus's first stage. Admins and devs get the large limit. */
+/** Most spouses, kids and parents this person may count at a campus's first stage. Admins and devs get the large limit. */
 export interface DoorLimit {
+  spouse: number
   kids: number
   parents: number
 }
@@ -24,8 +32,8 @@ export const doorLimitOf = (session: Session | null): DoorLimit => (hasRole(sess
 
 /**
  * What one party may still do at one stage. A stage can count, of each kind, at most what the stage before counted
- * (the registered party at the first stage, where kids and parents may also be added at the door up to the person's
- * limit). The server enforces the same rule; this is the phone's copy of it.
+ * (the registered party at the first stage, where a spouse, kids and parents may also be added at the door up to the
+ * person's limit). The server enforces the same rule; this is the phone's copy of it.
  */
 export interface Allowance {
   stage: Checkpoint
@@ -33,7 +41,7 @@ export interface Allowance {
   before: Checkpoint | null
   /** The party as registered: alumnus, spouse, kids and parents on the guest list. */
   registered: Kinds
-  /** Most this stage may reach. At the first stage kids and parents can go above the list, up to the person's limit. */
+  /** Most this stage may reach. At the first stage a spouse, kids and parents can go above the list, up to the person's limit. */
   cap: Kinds
   /** Already counted here. */
   counted: Kinds
@@ -48,7 +56,7 @@ export interface Allowance {
 export function allowance(state: PartyState, stage: Checkpoint, securityStep: boolean, limit: DoorLimit = DOOR_LIMITS.volunteer): Allowance {
   const before = previousStage(stage, securityStep)
   const base = before ? kindsOf(state.stages[before]) : state.registered
-  const cap = before ? base : { ...base, kids: Math.max(base.kids, limit.kids), parents: Math.max(base.parents, limit.parents) }
+  const cap = before ? base : { ...base, spouse: Math.max(base.spouse, limit.spouse), kids: Math.max(base.kids, limit.kids), parents: Math.max(base.parents, limit.parents) }
   const counted = kindsOf(state.stages[stage])
   return { stage, before, registered: state.registered, cap, counted, left: leftOf(cap, counted), due: leftOf(base, counted), waiting: before ? leftOf(state.registered, base) : NO_ONE }
 }
@@ -56,8 +64,8 @@ export function allowance(state: PartyState, stage: Checkpoint, securityStep: bo
 /** ready: someone expected can be checked in now. done: everyone expected has been. blocked: the stage before has not cleared anyone. */
 export const checkInView = (a: Allowance): 'ready' | 'done' | 'blocked' => (headsOf(a.due) > 0 ? 'ready' : headsOf(a.counted) > 0 ? 'done' : 'blocked')
 
-/** Does this check-in put kids or parents above the guest list? Only the first stage can; everyone but an admin then gives a reason. */
-export const aboveList = (a: Allowance, who: Kinds): boolean => !a.before && ((who.kids > 0 && a.counted.kids + who.kids > a.registered.kids) || (who.parents > 0 && a.counted.parents + who.parents > a.registered.parents))
+/** Does this check-in put a spouse, kids or parents above the guest list? Only the first stage can; everyone but an admin then gives a reason. */
+export const aboveList = (a: Allowance, who: Kinds): boolean => !a.before && ((who.spouse > 0 && a.counted.spouse + who.spouse > a.registered.spouse) || (who.kids > 0 && a.counted.kids + who.kids > a.registered.kids) || (who.parents > 0 && a.counted.parents + who.parents > a.registered.parents))
 
 /** "alumnus, spouse, 2 kids, 1 parent" */
 export function describeKinds(k: Kinds): string {

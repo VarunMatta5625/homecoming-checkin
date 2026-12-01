@@ -39,7 +39,7 @@ export const parkingLabel = (p: string) => (p === 'two_wheeler' ? '2-wheeler' : 
 export function partyDesc(spouse: string, children: number, parents = 0) {
   const bits: string[] = []
   if (spouse !== 'no') bits.push('spouse')
-  if (children) bits.push(children + (children === 1 ? ' child' : ' children'))
+  if (children) bits.push(children + (children === 1 ? ' kid' : ' kids'))
   if (parents) bits.push(parents + (parents === 1 ? ' parent' : ' parents'))
   return bits.length ? bits.join(' + ') : 'alumnus only'
 }

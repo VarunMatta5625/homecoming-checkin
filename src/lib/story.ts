@@ -1,4 +1,4 @@
-import { headsOf, type Kinds } from './state.ts'
+import { headsOf, leftOf, type Kinds } from './state.ts'
 import type { Row } from './stats.ts'
 
 /** Plain-English views of the night, worked out from the roster on this phone. Pure, so the numbers are tested without a screen. */
@@ -30,7 +30,7 @@ const byBig = (a: Person, b: Person) => b.n - a.n || a.name.localeCompare(b.name
 /** Where everyone is between the door and dinner. security: this campus has a Security step before Event check-in. */
 export function lanes(rows: Row[], security: boolean): Lane[] {
   const make = (key: Lane['key'], label: string): Lane => ({ key, label, n: 0, who: [] })
-  const out = { notYet: make('notYet', 'Not here yet'), atDoor: make('atDoor', 'Cleared Security, not in'), inEvent: make('inEvent', 'In the event'), atDinner: make('atDinner', 'At dinner') }
+  const out = { notYet: make('notYet', 'Not arrived yet'), atDoor: make('atDoor', 'Cleared Security, not in'), inEvent: make('inEvent', 'In the event'), atDinner: make('atDinner', 'At dinner') }
   for (const { party, st } of rows) {
     const sec = st.stages.security.heads, ent = st.stages.entry.heads, din = st.stages.dinner.heads
     const first = security ? st.stages.security : st.stages.entry
@@ -82,16 +82,20 @@ export function waterfall(rows: Row[]): Waterfall {
 
 export interface Plates {
   atDinner: number
-  inEvent: number
+  /** Everyone who has arrived (at Event check-in), whether or not they are eating yet. */
+  arrived: number
+  /** Arrived but not yet at dinner: who could still sit down. */
+  toGo: number
   worst: number
 }
 
-/** For the caterer: eating now, in the event (could still sit down), and the most there could be (the list, or more where people were added). */
+/** For the caterer: eating now, arrived, still to come to dinner, and the most there could be (the list, or more where people were added). */
 export function plates(rows: Row[]): Plates {
-  const p: Plates = { atDinner: 0, inEvent: 0, worst: 0 }
+  const p: Plates = { atDinner: 0, arrived: 0, toGo: 0, worst: 0 }
   for (const { st } of rows) {
     p.atDinner += st.stages.dinner.heads
-    p.inEvent += st.stages.entry.heads
+    p.arrived += st.stages.entry.heads
+    p.toGo += headsOf(leftOf(st.stages.entry, st.stages.dinner))
     p.worst += headsOf(hi(st.registered, st.stages.entry))
   }
   return p

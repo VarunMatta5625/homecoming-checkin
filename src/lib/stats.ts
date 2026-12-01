@@ -1,4 +1,4 @@
-import { addKinds, headsOf, NO_ONE, type Kinds, type PartyState } from './state.ts'
+import { addKinds, headsOf, leftOf, NO_ONE, type Kinds, type PartyState } from './state.ts'
 import type { Checkpoint, Party } from './types.ts'
 
 /** Stats are computed on the phone from the roster, so they cover only what this phone has heard about. No backend call. */
@@ -63,8 +63,6 @@ const tally = <K,>(m: Map<K, Tally>, k: K, exp: number, arr: number) => {
 }
 
 export interface Stats {
-  guests: number
-  parties: number
   expected: number
   arrived: number
   notArrived: number
@@ -73,31 +71,29 @@ export interface Stats {
   schools: SchoolTally[]
   cell: Map<string, Tally>
   decades: { label: string; n: number }[]
-  campusSchools: { key: string; n: number }[]
   parking: { four: Tally; two: Tally }
   /** Real counts by kind: what was registered, and what each stage has counted so far. */
   kinds: { registered: Kinds; stages: Record<Checkpoint, Kinds> }
-  walkIns: { parties: number; people: number }
 }
 
 export const cellKey = (year: number, school: string) => year + '|' + school
 
 export function computeStats(rows: Row[]): Stats {
-  let expected = 0, arrived = 0, review = 0
+  let expected = 0, arrived = 0, notArrived = 0, review = 0
   const years = new Map<number, Tally>()
   const schools = new Map<string, Tally>()
   const cell = new Map<string, Tally>()
   const decades = new Map<number, number>()
-  const campus = new Map<string, number>()
   const parking = { four: { exp: 0, arr: 0 }, two: { exp: 0, arr: 0 } }
   const kinds = { registered: NO_ONE, stages: { security: NO_ONE, entry: NO_ONE, dinner: NO_ONE } as Record<Checkpoint, Kinds> }
-  const walkIns = { parties: 0, people: 0 }
 
   for (const { party: p, st } of rows) {
     const exp = st.entitled
     const here = st.entered ? (st.headcount ?? 0) : 0
     expected += exp
     arrived += here
+    // Counted for each kind, so an extra kid at the door never hides a spouse who did not come.
+    notArrived += headsOf(leftOf(st.registered, st.stages.entry))
     if (st.needsReview) review++
     const k = schoolKey(p.school)
     tally(years, p.batchYear, exp, here)
@@ -105,11 +101,6 @@ export function computeStats(rows: Row[]): Stats {
     tally(cell, cellKey(p.batchYear, k), exp, here)
     if (here) {
       decades.set(decadeOf(p.batchYear), (decades.get(decadeOf(p.batchYear)) ?? 0) + here)
-      campus.set(k, (campus.get(k) ?? 0) + here)
-      if (p.source === 'onspot') {
-        walkIns.parties++
-        walkIns.people += here
-      }
     }
     const bin = p.parking === 'four_wheeler' ? parking.four : p.parking === 'two_wheeler' ? parking.two : null
     if (bin) {
@@ -124,20 +115,16 @@ export function computeStats(rows: Row[]): Stats {
   }
 
   return {
-    guests: expected,
-    parties: rows.length,
     expected,
     arrived,
-    notArrived: Math.max(0, expected - arrived),
+    notArrived,
     review,
     years: [...years].map(([year, t]) => ({ year, ...t })).sort((a, b) => a.year - b.year),
     schools: [...schools].map(([key, t]) => ({ key, ...t })).sort((a, b) => b.exp - a.exp),
     cell,
     decades: [...decades].sort((a, b) => a[0] - b[0]).map(([d, n]) => ({ label: d + 's', n })),
-    campusSchools: [...campus].map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n),
     parking,
     kinds,
-    walkIns,
   }
 }
 
@@ -155,17 +142,4 @@ export function filterOptions(parties: Party[], expectedOf: (id: string) => numb
     years: [...years].sort((a, b) => a[0] - b[0]).map(([year, guests]) => ({ year, guests })),
     schools: [...schools].sort((a, b) => b[1] - a[1]).map(([key, guests]) => ({ key, guests })),
   }
-}
-
-/** People counted at each counter of one stage. A party that came in parts counts each part at the counter that scanned it, so the counters add up to the stage's total. */
-export function counterRows(counters: { code: string; label: string }[], rows: Row[], stage: Checkpoint = 'entry') {
-  const per = new Map<string, number>()
-  for (const { st } of rows) for (const [code, n] of Object.entries(st.stages[stage].byCounter)) per.set(code, (per.get(code) ?? 0) + n)
-  return counters.map((c) => ({ code: c.code, label: c.label, n: per.get(c.code) ?? 0 }))
-}
-export const gateRows = counterRows
-
-/** People through one stage, over the people registered: the funnel's rows. */
-export function stageTally(s: Stats, stage: Checkpoint): Tally {
-  return { exp: headsOf(s.kinds.registered), arr: headsOf(s.kinds.stages[stage]) }
 }

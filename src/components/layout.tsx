@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { backend } from '../backend/index.ts'
-import { counterLabel } from '../lib/counters.ts'
+import { counterLabel, useRegistration } from '../lib/counters.ts'
 import { applyUpdate } from '../lib/update.ts'
 import { pendingCount, startOver } from '../lib/actions.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
@@ -137,13 +137,14 @@ export function TabBar() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const p = prefs.use()
+  const { allowed: canRegister } = useRegistration()
   const tabs: Tab[] = [
     { to: '/scan', label: 'Scan', icon: 'scan' },
     { to: '/search', label: 'Search', icon: 'search' },
-    { to: '/register', label: 'Register', icon: 'user-plus' },
+    ...(canRegister ? [{ to: '/register', label: 'Register', icon: 'user-plus' as const }] : []),
     { to: '/activity', label: 'Activity', icon: 'history' },
   ]
-  if (hasRole(p.session, 'staff')) tabs.push({ to: '/stats', label: 'Stats', icon: 'chart' })
+  if (hasRole(p.session, 'admin')) tabs.push({ to: '/stats', label: 'Stats', icon: 'chart' })
   const active = pathname.startsWith('/guest') ? '/search' : '/' + pathname.split('/')[1]
   return (
     <nav className="tabbar" aria-label="Tabs">
