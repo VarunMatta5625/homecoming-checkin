@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { UNDO_WINDOW_S } from '../lib/config.ts'
+import { REASONS_RAISE, UNDO_WINDOW_S } from '../lib/config.ts'
 import { useCampus } from '../lib/campus.ts'
 import { counterLabel, useStage } from '../lib/counters.ts'
 import { ago, firstName, fmtTime, vibrate } from '../lib/format.ts'
@@ -8,31 +8,33 @@ import { checkIn, shortName } from '../lib/actions.ts'
 import { usePartyView, useNow } from '../lib/hooks.ts'
 import { leaveLayers } from '../lib/layers.ts'
 import { prefs } from '../lib/prefs.ts'
-import { allowance, checkInView, describeKinds, STAGE_LABEL } from '../lib/stage.ts'
+import { aboveList, allowance, checkInView, describeAll, describeKinds, doorLimitOf, STAGE_LABEL } from '../lib/stage.ts'
 import { headsOf, liveEvents, NO_ONE, type Kinds } from '../lib/state.ts'
 import { checkOnline } from '../lib/sync.ts'
 import { ui } from '../lib/ui.ts'
 import { hasRole, type Method } from '../lib/types.ts'
 import { AddToPartySheet } from './AddToPartySheet.tsx'
-import { Btn, Chip, ResultHead, Sheet, Stepper, Switch } from './ui.tsx'
+import { Btn, Group, RadioList, ResultHead, Sheet, Stepper, Switch } from './ui.tsx'
 
 export type Flow = { kind: 'guest'; partyId: string; method: Method } | { kind: 'unrec' } | { kind: 'notfound'; code?: string }
 
-/** One line of "who is checking in": a switch when at most one can come, a stepper when more can. Nothing when nobody can. */
-function WhoRow({ label, note, max, value, onChange }: { label: string; note?: string; max: number; value: number; onChange: (n: number) => void }) {
-  if (max <= 0) return null
+/**
+ * One line of "who is checking in". Always shown, so a guest with no kids reads "Kids 0". A switch when at most one can
+ * come (unless stepper is set), a stepper when more can, and a plain 0 when nobody can.
+ */
+function WhoRow({ label, note, max, value, onChange, stepper }: { label: string; note?: string; max: number; value: number; onChange: (n: number) => void; stepper?: boolean }) {
   return (
     <div className="cell">
       <div className="grow stack">
         <span>{label}</span>
         {note && <span className="t-sub muted">{note}</span>}
       </div>
-      {max === 1 ? <Switch on={value > 0} onChange={(on) => onChange(on ? 1 : 0)} label={label} /> : <Stepper value={value} min={0} max={max} onChange={onChange} label={label} />}
+      {max <= 0 ? <span className="muted" aria-label={label + ': 0'}>0</span> : max === 1 && !stepper ? <Switch on={value > 0} onChange={(on) => onChange(on ? 1 : 0)} label={label} /> : <Stepper value={value} min={0} max={max} onChange={onChange} label={label} />}
     </div>
   )
 }
 
-const clamp = (k: Kinds, max: Kinds): Kinds => ({ alumnus: Math.min(k.alumnus, max.alumnus), spouse: Math.min(k.spouse, max.spouse), kids: Math.min(k.kids, max.kids) })
+const clamp = (k: Kinds, max: Kinds): Kinds => ({ alumnus: Math.min(k.alumnus, max.alumnus), spouse: Math.min(k.spouse, max.spouse), kids: Math.min(k.kids, max.kids), parents: Math.min(k.parents, max.parents) })
 
 /** The scan result sheet. One Sheet instance for every state, so it never re-animates or re-pushes history. */
 export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose: () => void; onEnterCode?: () => void }) {
@@ -46,10 +48,14 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   const [checking, setChecking] = useState<'idle' | 'busy' | 'still'>('idle')
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  /** First stage, everyone expected is in: the volunteer chose to add more kids or parents. */
+  const [more, setMore] = useState(false)
+  const [reason, setReason] = useState<string | null>(null)
   const now = useNow(1000)
+  const isAdmin = hasRole(session, 'admin')
 
-  const a = view ? allowance(view.state, stage, securityStep) : null
-  const mode = a ? checkInView(a) : null
+  const a = view ? allowance(view.state, stage, securityStep, doorLimitOf(session)) : null
+  const mode = a ? (more && !a.before ? 'ready' : checkInView(a)) : null
 
   let kind: 'ready' | 'done' | 'blocked' | 'unrec' | 'notfound' | null = null
   if (flow.kind === 'unrec') kind = 'unrec'
@@ -67,16 +73,18 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   const label = STAGE_LABEL[stage]
   const before = a?.before ? STAGE_LABEL[a.before] : null
 
-  const who = a ? clamp(picked ?? a.left, a.left) : NO_ONE
+  const who = a ? clamp(picked ?? (more ? NO_ONE : a.due), a.left) : NO_ONE
   const heads = headsOf(who)
+  const above = a ? aboveList(a, who) : false
+  const needReason = above && !isAdmin
 
   const doCheckIn = async () => {
-    if (!party || !a || busy || !heads) return
+    if (!party || !a || busy || !heads || (needReason && !reason)) return
     setBusy(true)
     setError(null)
     try {
-      const event = await checkIn(party.id, who, flow.kind === 'guest' ? flow.method : 'search', stage)
-      const rest = headsOf(a.left) - heads
+      const event = await checkIn(party.id, who, flow.kind === 'guest' ? flow.method : 'search', stage, needReason ? reason ?? undefined : undefined)
+      const rest = headsOf(a.due) - heads
       ui.set({ last: { eventId: event.id, partyId: party.id, title: 'Checked in ' + heads + ' · ' + shortName(party.leadName), sub: label + (rest > 0 ? ' · ' + rest + ' still to come' : ''), until: event.clientAt + UNDO_WINDOW_S * 1000 } })
       onClose()
     } catch (e) {
@@ -98,9 +106,6 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
       <h3 className="gname">{party.leadName}</h3>
       <span className="gmeta">Batch of {party.batchYear} · {party.course}</span>
       <span className="gmeta">{party.school}</span>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-        <Chip icon="phone" className="mono">••••{party.mobileLast4}</Chip>
-      </div>
     </div>
   )
 
@@ -109,7 +114,6 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   ) : null
 
   const last = view ? liveEvents(view.events, stage).sort((x, y) => y.clientAt - x.clientAt)[0] : undefined
-  const isAdmin = hasRole(session, 'admin')
 
   const details = party && (
     <button type="button" className="navbtn" onClick={() => go('/guest/' + party.id)}>
@@ -121,18 +125,24 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
     <Sheet title={kind === 'notfound' ? 'Not found' : label} onClose={onClose} action={details}>
       {kind === 'ready' && party && a && (
         <>
-          <ResultHead kind="ok" icon="check-circle" label="Valid" sub={label} />
+          <ResultHead kind="ok" icon="check-circle" label="Valid" />
           {guest}
           <div className="group">
-            <WhoRow label="Alumnus" max={a.left.alumnus} value={who.alumnus} onChange={(n) => setPicked({ ...who, alumnus: n })} />
-            <WhoRow label="Spouse" note={party.spouse === 'maybe' && a.cap.spouse === 1 ? 'Maybe' : undefined} max={a.left.spouse} value={who.spouse} onChange={(n) => setPicked({ ...who, spouse: n })} />
-            <WhoRow label="Kids" max={a.left.kids} value={who.kids} onChange={(n) => setPicked({ ...who, kids: n })} />
+            <WhoRow label="Alumnus" note={a.left.alumnus === 0 ? 'Already in' : undefined} max={a.left.alumnus} value={who.alumnus} onChange={(n) => setPicked({ ...who, alumnus: n })} />
+            <WhoRow label="Spouse" note={a.cap.spouse === 0 ? 'Not on the list' : a.left.spouse === 0 ? 'Already in' : party.spouse === 'maybe' ? 'Maybe' : undefined} max={a.left.spouse} value={who.spouse} onChange={(n) => setPicked({ ...who, spouse: n })} />
+            <WhoRow label="Kids" stepper note={a.before ? undefined : who.kids > 0 && a.counted.kids + who.kids > a.registered.kids ? 'On the list: ' + a.registered.kids + ' · above the list' : 'On the list: ' + a.registered.kids} max={a.left.kids} value={who.kids} onChange={(n) => setPicked({ ...who, kids: n })} />
+            <WhoRow label="Parents" stepper max={a.left.parents} value={who.parents} onChange={(n) => setPicked({ ...who, parents: n })} />
           </div>
+          {needReason && (
+            <Group header="Why more than the list? · required">
+              <RadioList label="Reason" options={REASONS_RAISE} value={reason} onChange={setReason} />
+            </Group>
+          )}
           {headsOf(a.counted) > 0 && <span className="t-sub muted px5">Already in: {describeKinds(a.counted)}</span>}
           {waiting}
           {error && <div className="err-msg"><span>{error}</span></div>}
           <div className="btns">
-            <Btn icon="login" onClick={() => void doCheckIn()} disabled={busy || !heads}>Check in {heads || ''}</Btn>
+            <Btn icon="login" onClick={() => void doCheckIn()} disabled={busy || !heads || (needReason && !reason)}>Check in {heads || ''}</Btn>
             <Btn kind="plain" onClick={onClose}>Not now</Btn>
           </div>
         </>
@@ -140,13 +150,15 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
 
       {kind === 'done' && party && a && (
         <>
-          <ResultHead kind="ok" icon="check-circle" label="Everyone is in" sub={label} />
+          <ResultHead kind="ok" icon="check-circle" label="Everyone is in" />
           {guest}
           {last && <span className="t-sub muted px5">{fmtTime(last.clientAt)} · {ago(last.clientAt, now)} · {counterLabel(last.counter)} · {last.actorId === session?.actorId ? 'You' : last.actorName}</span>}
+          {!a.before && <span className="t-sub muted px5">In: {describeAll(a.counted)}</span>}
           {waiting}
-          {!a.before && !isAdmin && <span className="t-sub muted px5">More people than registered? Ask an admin to add them.</span>}
+          {!a.before && headsOf(a.left) === 0 && !isAdmin && <span className="t-sub muted px5">That is the most a volunteer can add. Ask an admin for more.</span>}
           <div className="btns">
             <Btn icon="scan" onClick={onClose}>Scan next</Btn>
+            {!a.before && headsOf(a.left) > 0 && <Btn kind="secondary" icon="user-plus" onClick={() => { setMore(true); setPicked(null); setReason(null) }}>Add kids or parents</Btn>}
             {!a.before && isAdmin && <Btn kind="secondary" icon="user-plus" onClick={() => setAdding(true)}>Add to party</Btn>}
           </div>
         </>

@@ -6,7 +6,7 @@ import { Empty, Btn, Chip, Group, Icon, NavBar, ParkingChip } from '../component
 import { AddToPartySheet } from '../components/AddToPartySheet.tsx'
 import { useCampus } from '../lib/campus.ts'
 import { counterLabel } from '../lib/counters.ts'
-import { describeKinds, STAGE_LABEL, stagesOf } from '../lib/stage.ts'
+import { describeAll, describeKinds, STAGE_LABEL, stagesOf } from '../lib/stage.ts'
 import { eventKinds, headsOf } from '../lib/state.ts'
 import { fmtTime } from '../lib/format.ts'
 import { usePartyView } from '../lib/hooks.ts'
@@ -110,10 +110,10 @@ export function GuestDetailScreen() {
         </div>
       </div>
 
-      <Group header="Through the event" footer={'Registered: ' + describeKinds(state.registered)}>
+      <Group header="Through the event" footer={'Registered: ' + describeAll(state.registered)}>
         {stagesOf(securityStep).map((stage) => {
           const t = state.stages[stage]
-          const here = headsOf({ alumnus: t.alumnus, spouse: t.spouse, kids: t.kids })
+          const here = headsOf(t)
           return (
             <div className="cell" key={stage}>
               <Icon name={here ? 'check-circle' : 'clock'} size="m" style={{ color: here ? 'var(--ok-text)' : 'var(--text2)' }} />

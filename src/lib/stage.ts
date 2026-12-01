@@ -1,5 +1,6 @@
+import { DOOR_LIMITS } from './config.ts'
 import { eventKinds, headsOf, leftOf, NO_ONE, type Kinds, type PartyState } from './state.ts'
-import type { Checkpoint, Party, ScanEvent } from './types.ts'
+import { hasRole, type Checkpoint, type Party, type ScanEvent, type Session } from './types.ts'
 
 /** What each stage is called on screen. The codes stay (database and scans); only these words are shown. */
 export const STAGE_LABEL: Record<Checkpoint, string> = { security: 'Security', entry: 'Event check-in', dinner: 'Dinner' }
@@ -12,50 +13,73 @@ export const previousStage = (stage: Checkpoint, securityStep: boolean): Checkpo
 
 export const nextStage = (stage: Checkpoint): Checkpoint | null => (stage === 'security' ? 'entry' : stage === 'entry' ? 'dinner' : null)
 
-const kindsOf = (k: Kinds): Kinds => ({ alumnus: k.alumnus, spouse: k.spouse, kids: k.kids })
+const kindsOf = (k: Kinds): Kinds => ({ alumnus: k.alumnus, spouse: k.spouse, kids: k.kids, parents: k.parents })
+
+/** Most kids and parents this person may count at a campus's first stage. Admins and devs get the large limit. */
+export interface DoorLimit {
+  kids: number
+  parents: number
+}
+export const doorLimitOf = (session: Session | null): DoorLimit => (hasRole(session, 'admin') ? DOOR_LIMITS.admin : DOOR_LIMITS.volunteer)
 
 /**
  * What one party may still do at one stage. A stage can count, of each kind, at most what the stage before counted
- * (the registered party at the first stage). The server enforces the same rule; this is the phone's copy of it.
+ * (the registered party at the first stage, where kids and parents may also be added at the door up to the person's
+ * limit). The server enforces the same rule; this is the phone's copy of it.
  */
 export interface Allowance {
   stage: Checkpoint
   /** The stage before, or null at a campus's first stage. */
   before: Checkpoint | null
-  /** Most this stage may reach. */
+  /** The party as registered (parents are never on the list). */
+  registered: Kinds
+  /** Most this stage may reach. At the first stage kids and parents can go above the list, up to the person's limit. */
   cap: Kinds
   /** Already counted here. */
   counted: Kinds
-  /** Still allowed here now: cap minus counted. */
+  /** Still allowed here now: cap minus counted. This is how far a stepper can go. */
   left: Kinds
+  /** Still expected here: what the list (first stage) or the stage before allows, minus counted. Starts the steppers. */
+  due: Kinds
   /** Registered people the stage before has not cleared yet (empty at the first stage). */
   waiting: Kinds
 }
 
-export function allowance(state: PartyState, stage: Checkpoint, securityStep: boolean): Allowance {
+export function allowance(state: PartyState, stage: Checkpoint, securityStep: boolean, limit: DoorLimit = DOOR_LIMITS.volunteer): Allowance {
   const before = previousStage(stage, securityStep)
-  const cap = before ? kindsOf(state.stages[before]) : state.registered
+  const base = before ? kindsOf(state.stages[before]) : state.registered
+  const cap = before ? base : { ...base, kids: Math.max(base.kids, limit.kids), parents: Math.max(base.parents, limit.parents) }
   const counted = kindsOf(state.stages[stage])
-  return { stage, before, cap, counted, left: leftOf(cap, counted), waiting: before ? leftOf(state.registered, cap) : NO_ONE }
+  return { stage, before, registered: state.registered, cap, counted, left: leftOf(cap, counted), due: leftOf(base, counted), waiting: before ? leftOf(state.registered, base) : NO_ONE }
 }
 
-/** ready: someone can be checked in now. done: everyone allowed has been. blocked: the stage before has not cleared anyone. */
-export const checkInView = (a: Allowance): 'ready' | 'done' | 'blocked' => (headsOf(a.left) > 0 ? 'ready' : headsOf(a.counted) > 0 ? 'done' : 'blocked')
+/** ready: someone expected can be checked in now. done: everyone expected has been. blocked: the stage before has not cleared anyone. */
+export const checkInView = (a: Allowance): 'ready' | 'done' | 'blocked' => (headsOf(a.due) > 0 ? 'ready' : headsOf(a.counted) > 0 ? 'done' : 'blocked')
 
-/** "alumnus, spouse, 2 kids" */
+/** Does this check-in put kids above the guest list, or add any parents? Only the first stage can; everyone but an admin then gives a reason. */
+export const aboveList = (a: Allowance, who: Kinds): boolean => !a.before && ((who.kids > 0 && a.counted.kids + who.kids > a.registered.kids) || who.parents > 0)
+
+/** "alumnus, spouse, 2 kids, 1 parent" */
 export function describeKinds(k: Kinds): string {
   const bits: string[] = []
   if (k.alumnus) bits.push('alumnus')
   if (k.spouse) bits.push(k.spouse === 1 ? 'spouse' : k.spouse + ' spouses')
   if (k.kids) bits.push(k.kids === 1 ? '1 kid' : k.kids + ' kids')
+  if (k.parents) bits.push(k.parents === 1 ? '1 parent' : k.parents + ' parents')
   return bits.join(', ')
+}
+
+/** The same, with kids and parents named even when there are none: "alumnus, spouse, kids 0, parents 0". */
+export function describeAll(k: Kinds): string {
+  const bits = [k.alumnus ? 'alumnus' : '', k.spouse ? (k.spouse === 1 ? 'spouse' : k.spouse + ' spouses') : '', 'kids ' + k.kids, 'parents ' + k.parents]
+  return bits.filter(Boolean).join(', ')
 }
 
 /** Why a check-in of these people cannot be saved, in words for the volunteer; null when it can. */
 export function whyNot(a: Allowance, who: Kinds): string | null {
   if (headsOf(who) <= 0) return 'Choose who is checking in'
   const over = (n: number, left: number) => n > left
-  if (over(who.alumnus, a.left.alumnus) || over(who.spouse, a.left.spouse) || over(who.kids, a.left.kids)) {
+  if (over(who.alumnus, a.left.alumnus) || over(who.spouse, a.left.spouse) || over(who.kids, a.left.kids) || over(who.parents, a.left.parents)) {
     return a.before ? 'Not cleared by ' + STAGE_LABEL[a.before] + ' yet' : 'More people than the pass allows'
   }
   return null
@@ -67,7 +91,7 @@ export function undoBlockedBy(state: PartyState, party: Party, event: ScanEvent)
   if (!next) return null
   const k = eventKinds(event, party)
   const here = state.stages[event.checkpoint]
-  const after = { alumnus: here.alumnus - k.alumnus, spouse: here.spouse - k.spouse, kids: here.kids - k.kids }
+  const after = { alumnus: here.alumnus - k.alumnus, spouse: here.spouse - k.spouse, kids: here.kids - k.kids, parents: here.parents - k.parents }
   const n = state.stages[next]
-  return n.alumnus > after.alumnus || n.spouse > after.spouse || n.kids > after.kids ? next : null
+  return n.alumnus > after.alumnus || n.spouse > after.spouse || n.kids > after.kids || n.parents > after.parents ? next : null
 }

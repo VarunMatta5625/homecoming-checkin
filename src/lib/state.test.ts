@@ -9,7 +9,7 @@ describe('partyState', () => {
     const p = party({ spouse: 'yes', children: 2 })
     const s = partyState(p, [])
     expect(s).toMatchObject({ entered: false, enteredAt: null, headcount: null, entitled: 4, needsReview: false })
-    expect(s.registered).toEqual({ alumnus: 1, spouse: 1, kids: 2 })
+    expect(s.registered).toEqual({ alumnus: 1, spouse: 1, kids: 2, parents: 0 })
   })
   it('adds up scans that came in parts, by kind, and keeps the first one for time, gate and volunteer', () => {
     const p = party({ spouse: 'yes', children: 3 })
@@ -21,13 +21,13 @@ describe('partyState', () => {
   })
   it('keeps a total for each stage', () => {
     const p = party({ spouse: 'yes', children: 1 })
-    const sec = ev(p.id, 'security', 3, T0, { alumnus: 1, spouse: 1, kids: 1 })
-    const ent = ev(p.id, 'entry', 2, T0 + MIN, { alumnus: 1, spouse: 0, kids: 1 })
-    const din = ev(p.id, 'dinner', 1, T0 + 2 * MIN, { alumnus: 1, spouse: 0, kids: 0 })
+    const sec = ev(p.id, 'security', 3, T0, { alumnus: 1, spouse: 1, kids: 1, parents: 0 })
+    const ent = ev(p.id, 'entry', 2, T0 + MIN, { alumnus: 1, spouse: 0, kids: 1, parents: 0 })
+    const din = ev(p.id, 'dinner', 1, T0 + 2 * MIN, { alumnus: 1, spouse: 0, kids: 0, parents: 0 })
     const s = partyState(p, [sec, ent, din])
     expect(s.stages.security.heads).toBe(3)
     expect(s.stages.entry.heads).toBe(2)
-    expect(s.stages.dinner).toMatchObject({ alumnus: 1, spouse: 0, kids: 0 })
+    expect(s.stages.dinner).toMatchObject({ alumnus: 1, spouse: 0, kids: 0, parents: 0 })
     expect(s.headcount).toBe(2)
   })
   it('breaks a tie on the same time by which scan the server saw first', () => {
@@ -44,7 +44,7 @@ describe('partyState', () => {
   it('flags a possible duplicate for review, and nothing else', () => {
     expect(partyState(party({ possibleDuplicateOf: 'x' }), []).needsReview).toBe(true)
     const p = party({ children: 1 })
-    expect(partyState(p, [ev(p.id, 'entry', 1, T0), ev(p.id, 'entry', 1, T0 + MIN, { alumnus: 0, spouse: 0, kids: 1 })]).needsReview).toBe(false)
+    expect(partyState(p, [ev(p.id, 'entry', 1, T0), ev(p.id, 'entry', 1, T0 + MIN, { alumnus: 0, spouse: 0, kids: 1, parents: 0 })]).needsReview).toBe(false)
   })
 })
 
@@ -61,26 +61,32 @@ describe('liveEvents', () => {
 })
 
 describe('who came', () => {
+  it('counts parents from the scan, never from the list', () => {
+    const p = party({ spouse: 'no', children: 0 })
+    expect(registeredKinds(p).parents).toBe(0)
+    expect(eventKinds(ev(p.id, 'entry', 3, T0, { alumnus: 1, spouse: 0, kids: 0, parents: 2 }), p)).toEqual({ alumnus: 1, spouse: 0, kids: 0, parents: 2 })
+    expect(eventKinds(ev(p.id, 'entry', 1, T0, { alumnus: 1 }), p).parents).toBe(0)
+  })
   it('registers the alumnus, one spouse for yes or maybe, the kids, and what an admin added', () => {
-    expect(registeredKinds(party({ spouse: 'maybe', children: 2 }))).toEqual({ alumnus: 1, spouse: 1, kids: 2 })
-    expect(registeredKinds(party({ spouse: 'no', children: 0, extraSpouse: 1, extraKids: 2 }))).toEqual({ alumnus: 1, spouse: 1, kids: 2 })
+    expect(registeredKinds(party({ spouse: 'maybe', children: 2 }))).toEqual({ alumnus: 1, spouse: 1, kids: 2, parents: 0 })
+    expect(registeredKinds(party({ spouse: 'no', children: 0, extraSpouse: 1, extraKids: 2 }))).toEqual({ alumnus: 1, spouse: 1, kids: 2, parents: 0 })
   })
   it('splits a bare head count alumnus first, then spouse, then kids', () => {
-    expect(splitHeads(1, { alumnus: 1, spouse: 1, kids: 2 })).toEqual({ alumnus: 1, spouse: 0, kids: 0 })
-    expect(splitHeads(3, { alumnus: 1, spouse: 1, kids: 2 })).toEqual({ alumnus: 1, spouse: 1, kids: 1 })
-    expect(splitHeads(2, { alumnus: 1, spouse: 0, kids: 2 })).toEqual({ alumnus: 1, spouse: 0, kids: 1 })
+    expect(splitHeads(1, { alumnus: 1, spouse: 1, kids: 2, parents: 0 })).toEqual({ alumnus: 1, spouse: 0, kids: 0, parents: 0 })
+    expect(splitHeads(3, { alumnus: 1, spouse: 1, kids: 2, parents: 0 })).toEqual({ alumnus: 1, spouse: 1, kids: 1, parents: 0 })
+    expect(splitHeads(2, { alumnus: 1, spouse: 0, kids: 2, parents: 0 })).toEqual({ alumnus: 1, spouse: 0, kids: 1, parents: 0 })
   })
   it('reads a row saved before migration 14 from its head count', () => {
     const p = party({ spouse: 'yes', children: 2 })
-    expect(eventKinds(ev(p.id, 'entry', 3, T0), p)).toEqual({ alumnus: 1, spouse: 1, kids: 1 })
-    expect(eventKinds(ev(p.id, 'entry', 1, T0, { alumnus: 0, spouse: 0, kids: 1 }), p)).toEqual({ alumnus: 0, spouse: 0, kids: 1 })
+    expect(eventKinds(ev(p.id, 'entry', 3, T0), p)).toEqual({ alumnus: 1, spouse: 1, kids: 1, parents: 0 })
+    expect(eventKinds(ev(p.id, 'entry', 1, T0, { alumnus: 0, spouse: 0, kids: 1, parents: 0 }), p)).toEqual({ alumnus: 0, spouse: 0, kids: 1, parents: 0 })
   })
 })
 
 describe('scans the server refused', () => {
   it('a refused scan does not count, and a refused undo does not undo', () => {
     const p = party({ spouse: 'no', children: 0 })
-    const mine = ev(p.id, 'entry', 1, T0, { alumnus: 1, spouse: 0, kids: 0 })
+    const mine = ev(p.id, 'entry', 1, T0, { alumnus: 1, spouse: 0, kids: 0, parents: 0 })
     const other = ev(p.id, 'entry', 1, T0 + 1000, { alumnus: 1, spouse: 0, kids: 0, refused: 'The alumnus is already counted' })
     expect(partyState(p, [mine, other]).stages.entry.heads).toBe(1)
     const undo = voidOf(mine, T0 + 2000)

@@ -8,7 +8,7 @@ import type { Method, Parking, Party, PartyContact, ScanEvent, Session, Ynm } fr
 import { getCampus } from './campus.ts'
 import { BUILTIN_COUNTERS } from './config.ts'
 import { countersStore } from './counters.ts'
-import { allowance, undoBlockedBy, STAGE_LABEL, whyNot } from './stage.ts'
+import { aboveList, allowance, doorLimitOf, undoBlockedBy, STAGE_LABEL, whyNot } from './stage.ts'
 import { headsOf, liveEvents, partyState, registeredKinds, splitHeads, type Kinds } from './state.ts'
 import type { Checkpoint } from './types.ts'
 import { hasRole } from './types.ts'
@@ -53,23 +53,30 @@ async function commitWith(prepare: () => Promise<ScanEvent[]>, party?: { party: 
 
 const commit = (events: ScanEvent[], party?: { party: Party; contact: PartyContact }) => commitWith(async () => events, party)
 
-const passOf = (partyId: string, checkpoint: Checkpoint, who: Kinds, method: Method) =>
-  build({ partyId, checkpoint, action: 'pass', qty: headsOf(who), alumnus: who.alumnus, spouse: who.spouse, kids: who.kids, method })
+const passOf = (partyId: string, checkpoint: Checkpoint, who: Kinds, method: Method, reason?: string) =>
+  build({ partyId, checkpoint, action: 'pass', qty: headsOf(who), alumnus: who.alumnus, spouse: who.spouse, kids: who.kids, parents: who.parents, method, ...(reason ? { reason } : {}) })
 
 /**
  * Check some or all of a party in at one stage. A bare head count is split alumnus first, then spouse, then kids.
  * The phone checks the stage caps against its own copy before it saves; the server checks again when the scan arrives.
+ * At a campus's first stage kids and parents can be added above the guest list (up to the person's limit). Everyone but an
+ * admin then gives a reason, which is kept on the scan.
  */
-export async function checkIn(partyId: string, who: Kinds | number, method: Method, checkpoint: Checkpoint = 'entry') {
+export async function checkIn(partyId: string, who: Kinds | number, method: Method, checkpoint: Checkpoint = 'entry', reason?: string) {
   ctx() // throws before anything is saved when this phone is not set up
   const [saved] = await commitWith(async () => {
     const party = await db.parties.get(partyId)
     if (!party) throw new Error('Unknown guest')
     const kinds = typeof who === 'number' ? splitHeads(who, registeredKinds(party)) : who
     const state = partyState(party, await db.events.where('partyId').equals(partyId).toArray())
-    const problem = whyNot(allowance(state, checkpoint, getCampus().securityStep), kinds)
+    const session = prefs.get().session
+    const a = allowance(state, checkpoint, getCampus().securityStep, doorLimitOf(session))
+    const problem = whyNot(a, kinds)
     if (problem) throw new Error(problem)
-    return [passOf(partyId, checkpoint, kinds, method)]
+    const above = aboveList(a, kinds)
+    const why = reason?.trim()
+    if (above && !hasRole(session, 'admin') && !why) throw new Error('Pick a reason for adding people above the guest list')
+    return [passOf(partyId, checkpoint, kinds, method, above ? why : undefined)]
   })
   return saved!
 }

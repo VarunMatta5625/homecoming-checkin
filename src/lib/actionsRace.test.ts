@@ -21,19 +21,19 @@ beforeEach(async () => {
 
 describe('double taps', () => {
   it('two check-ins of the same alumnus at once save one scan', async () => {
-    const results = await Promise.allSettled([checkIn(p.id, { alumnus: 1, spouse: 0, kids: 0 }, 'search'), checkIn(p.id, { alumnus: 1, spouse: 0, kids: 0 }, 'search')])
+    const results = await Promise.allSettled([checkIn(p.id, { alumnus: 1, spouse: 0, kids: 0, parents: 0 }, 'search'), checkIn(p.id, { alumnus: 1, spouse: 0, kids: 0, parents: 0 }, 'search')])
     expect(results.filter((r) => r.status === 'fulfilled').length).toBe(1)
     expect(await db.events.count()).toBe(1)
     expect(await db.outbox.count()).toBe(1)
   })
   it('three undos of the same scan at once save one void', async () => {
-    const scan = await checkIn(p.id, { alumnus: 1, spouse: 0, kids: 0 }, 'search')
+    const scan = await checkIn(p.id, { alumnus: 1, spouse: 0, kids: 0, parents: 0 }, 'search')
     await Promise.allSettled([voidEvent(scan, 'Wrong guest'), voidEvent(scan, 'Wrong guest'), voidEvent(scan, 'Wrong guest')])
     expect(await db.events.filter((e) => e.action === 'void').count()).toBe(1)
     expect(await db.outbox.count()).toBe(2)
   })
   it('two staff resets at once void each scan once', async () => {
-    await checkIn(p.id, { alumnus: 1, spouse: 0, kids: 0 }, 'search')
+    await checkIn(p.id, { alumnus: 1, spouse: 0, kids: 0, parents: 0 }, 'search')
     await Promise.allSettled([resetEntry(p.id, 'Wrong guest'), resetEntry(p.id, 'Wrong guest')])
     expect(await db.events.filter((e) => e.action === 'void').count()).toBe(1)
   })

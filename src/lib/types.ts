@@ -37,12 +37,14 @@ export interface ScanEvent {
   partyId: string
   checkpoint: Checkpoint
   action: 'pass' | 'void'
-  /** Headcount checked in: alumnus + spouse + kids. */
+  /** Headcount checked in: alumnus + spouse + kids + parents. */
   qty: number
-  /** Who came in this scan (0 or 1, a count, a count). Absent on rows saved before migration 14: see eventKinds(). */
+  /** Who came in this scan (0 or 1, then counts). Absent on rows saved before migration 14: see eventKinds(). */
   alumnus?: number
   spouse?: number
   kids?: number
+  /** The alumnus's parents. Never on the guest list: counted at the door only. */
+  parents?: number
   voidsEventId?: string | null
   reason?: string | null
   overrideReason?: string | null

@@ -5,7 +5,7 @@ import { Screen } from '../components/layout.tsx'
 import { ActionSheet, Btn, Chip, Group, Icon, ParkingChip, Seg, Sheet, Stepper, Banner } from '../components/ui.tsx'
 import { Wheel } from '../components/Wheel.tsx'
 import { getCampus, useCampus } from '../lib/campus.ts'
-import { MAX_CHILDREN } from '../lib/config.ts'
+import { REGISTER_MAX_KIDS } from '../lib/config.ts'
 import { findPossibleDuplicate, registerOnSpot } from '../lib/actions.ts'
 import { firstName, fmtTime, mobileDigits, partyDesc } from '../lib/format.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
@@ -160,7 +160,7 @@ export function RegisterScreen() {
           </div>
           <div className="cell">
             <span className="grow">Children</span>
-            <Stepper value={form.children} min={0} max={MAX_CHILDREN} onChange={(n) => set('children', n)} label="Children" />
+            <Stepper value={form.children} min={0} max={REGISTER_MAX_KIDS} onChange={(n) => set('children', n)} label="Children" />
           </div>
         </Group>
 

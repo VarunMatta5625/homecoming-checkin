@@ -229,6 +229,7 @@ function EntryTab({ s, rows, counterCards, stages, now }: { s: Stats; rows: Row[
     { n: k.alumnus, cls: 'q5', label: 'Alumni' },
     { n: k.spouse, cls: 'q3', label: 'Spouses' },
     { n: k.kids, cls: 'q2', label: 'Kids' },
+    { n: k.parents, cls: 'q1', label: 'Parents' },
   ]
   const inKinds = s.kinds.stages.entry
   const regKinds = s.kinds.registered
@@ -264,9 +265,9 @@ function EntryTab({ s, rows, counterCards, stages, now }: { s: Stats; rows: Row[
       <Card title="Who’s here" sub="people">
         <div className="st-split">
           <span className="t-sub"><b>Registered</b> <span className="muted">{headsOf(regKinds)}</span></span>
-          <StackBar tall aria={'Registered: ' + regKinds.alumnus + ' alumni, ' + regKinds.spouse + ' spouses, ' + regKinds.kids + ' kids'} segs={kindSegs(regKinds)} />
+          <StackBar tall aria={'Registered: ' + regKinds.alumnus + ' alumni, ' + regKinds.spouse + ' spouses, ' + regKinds.kids + ' kids, ' + regKinds.parents + ' parents'} segs={kindSegs(regKinds)} />
           <span className="t-sub"><b>Event check-in</b> <span className="muted">{headsOf(inKinds)}</span></span>
-          <StackBar tall aria={'Checked in: ' + inKinds.alumnus + ' alumni, ' + inKinds.spouse + ' spouses, ' + inKinds.kids + ' kids'} segs={kindSegs(inKinds)} />
+          <StackBar tall aria={'Checked in: ' + inKinds.alumnus + ' alumni, ' + inKinds.spouse + ' spouses, ' + inKinds.kids + ' kids, ' + inKinds.parents + ' parents'} segs={kindSegs(inKinds)} />
         </div>
         <Legend segs={kindSegs(regKinds)} />
       </Card>

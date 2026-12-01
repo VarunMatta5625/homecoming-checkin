@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ev, MIN, party, resetIds, T0 } from '../test/fixtures.ts'
 import { partyState } from './state.ts'
-import { allowance, checkInView, describeKinds, previousStage, stagesOf, undoBlockedBy, whyNot } from './stage.ts'
+import { aboveList, allowance, checkInView, describeAll, describeKinds, doorLimitOf, previousStage, stagesOf, undoBlockedBy, whyNot } from './stage.ts'
 
 beforeEach(resetIds)
-const K = (alumnus: number, spouse: number, kids: number) => ({ alumnus, spouse, kids })
+const K = (alumnus: number, spouse: number, kids: number, parents = 0) => ({ alumnus, spouse, kids, parents })
 
 describe('stages', () => {
   it('runs Security first only where the campus has it', () => {
@@ -19,11 +19,53 @@ describe('stages', () => {
 describe('allowance', () => {
   const p = () => party({ spouse: 'yes', children: 2 })
 
-  it('caps the first stage by the registered party', () => {
+  it('caps the first stage by the list for alumnus and spouse, and by the door limit for kids and parents', () => {
     const a = allowance(partyState(p(), []), 'entry', false)
-    expect(a.cap).toEqual(K(1, 1, 2))
-    expect(a.left).toEqual(K(1, 1, 2))
+    expect(a.cap).toEqual(K(1, 1, 3, 2))
+    expect(a.left).toEqual(K(1, 1, 3, 2))
+    expect(a.due).toEqual(K(1, 1, 2, 0))
     expect(checkInView(a)).toBe('ready')
+  })
+  it('gives an admin up to 50 kids and 50 parents', () => {
+    const a = allowance(partyState(p(), []), 'entry', false, { kids: 50, parents: 50 })
+    expect(a.left).toEqual(K(1, 1, 50, 50))
+    expect(a.due).toEqual(K(1, 1, 2, 0))
+  })
+  it('keeps a registered number above the limit', () => {
+    const a = allowance(partyState(party({ children: 6 }), []), 'entry', false)
+    expect(a.left.kids).toBe(6)
+  })
+  it('stays done once the expected people are in, but still has room for kids and parents', () => {
+    const pt = party({ children: 1 })
+    const a = allowance(partyState(pt, [ev(pt.id, 'entry', 2, T0, { alumnus: 1, spouse: 0, kids: 1, parents: 0 })]), 'entry', false)
+    expect(checkInView(a)).toBe('done')
+    expect(a.left).toEqual(K(0, 0, 2, 2))
+  })
+  it('does not let a later stage go above the stage before, parents included', () => {
+    const pt = party({ children: 0 })
+    const ent = ev(pt.id, 'entry', 3, T0, { alumnus: 1, spouse: 0, kids: 0, parents: 2 })
+    const a = allowance(partyState(pt, [ent]), 'dinner', false, { kids: 50, parents: 50 })
+    expect(a.cap).toEqual(K(1, 0, 0, 2))
+    expect(a.left).toEqual(K(1, 0, 0, 2))
+  })
+  it('knows which door limit a person gets', () => {
+    expect(doorLimitOf({ actorId: 'a', email: 'a@b.co', name: 'A', role: 'volunteer' })).toEqual({ kids: 3, parents: 2 })
+    expect(doorLimitOf({ actorId: 'a', email: 'a@b.co', name: 'A', role: 'staff' })).toEqual({ kids: 3, parents: 2 })
+    expect(doorLimitOf({ actorId: 'a', email: 'a@b.co', name: 'A', role: 'admin' })).toEqual({ kids: 50, parents: 50 })
+    expect(doorLimitOf({ actorId: 'a', email: 'a@b.co', name: 'A', role: 'dev' })).toEqual({ kids: 50, parents: 50 })
+  })
+  it('says when a check-in goes above the list', () => {
+    const a = allowance(partyState(party({ children: 1 }), []), 'entry', false)
+    expect(aboveList(a, K(1, 0, 1, 0))).toBe(false)
+    expect(aboveList(a, K(1, 0, 2, 0))).toBe(true)
+    expect(aboveList(a, K(1, 0, 0, 1))).toBe(true)
+    const later = allowance(partyState(party(), [ev('x', 'entry', 1, T0, { alumnus: 1, spouse: 0, kids: 0, parents: 1 })]), 'dinner', false)
+    expect(aboveList(later, K(0, 0, 0, 1))).toBe(false)
+  })
+  it('names kids and parents even when there are none', () => {
+    expect(describeAll(K(1, 0, 0, 0))).toBe('alumnus, kids 0, parents 0')
+    expect(describeAll(K(1, 1, 2, 1))).toBe('alumnus, spouse, kids 2, parents 1')
+    expect(describeKinds(K(1, 0, 2, 2))).toBe('alumnus, 2 kids, 2 parents')
   })
   it('caps a stage by the one before it, and says who is still waiting', () => {
     const pt = p()
@@ -58,7 +100,9 @@ describe('whyNot', () => {
     expect(whyNot(a, K(1, 1, 0))).toBe('Not cleared by Security yet')
     expect(whyNot(a, K(0, 0, 0))).toBe('Choose who is checking in')
     const first = allowance(partyState(pt, []), 'entry', false)
-    expect(whyNot(first, K(1, 1, 2))).toBe('More people than the pass allows')
+    expect(whyNot(first, K(1, 1, 2))).toBeNull()
+    expect(whyNot(first, K(1, 1, 5))).toBe('More people than the pass allows')
+    expect(whyNot(first, K(1, 0, 0, 4))).toBe('More people than the pass allows')
   })
 })
 

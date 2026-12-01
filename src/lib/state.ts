@@ -1,34 +1,36 @@
 import type { Checkpoint, Party, ScanEvent } from './types.ts'
 
-/** Who came: the alumnus (0 or 1), spouses and kids. Every stage records its own. */
+/** Who came: the alumnus (0 or 1), spouses, kids and the alumnus's parents. Every stage records its own. */
 export interface Kinds {
   alumnus: number
   spouse: number
   kids: number
+  parents: number
 }
-export const NO_ONE: Kinds = { alumnus: 0, spouse: 0, kids: 0 }
-export const headsOf = (k: Kinds) => k.alumnus + k.spouse + k.kids
-export const addKinds = (a: Kinds, b: Kinds): Kinds => ({ alumnus: a.alumnus + b.alumnus, spouse: a.spouse + b.spouse, kids: a.kids + b.kids })
+export const NO_ONE: Kinds = { alumnus: 0, spouse: 0, kids: 0, parents: 0 }
+export const headsOf = (k: Kinds) => k.alumnus + k.spouse + k.kids + k.parents
+export const addKinds = (a: Kinds, b: Kinds): Kinds => ({ alumnus: a.alumnus + b.alumnus, spouse: a.spouse + b.spouse, kids: a.kids + b.kids, parents: a.parents + b.parents })
 /** Never below zero: what is left of a cap after what has been used. */
 export const leftOf = (cap: Kinds, used: Kinds): Kinds => ({
   alumnus: Math.max(0, cap.alumnus - used.alumnus),
   spouse: Math.max(0, cap.spouse - used.spouse),
   kids: Math.max(0, cap.kids - used.kids),
+  parents: Math.max(0, cap.parents - used.parents),
 })
 
-/** The party as registered: the alumnus, a spouse if the guest list says yes or maybe, the kids, plus whatever an admin added. */
-export const registeredKinds = (p: Party): Kinds => ({ alumnus: 1, spouse: (p.spouse === 'no' ? 0 : 1) + p.extraSpouse, kids: p.children + p.extraKids })
+/** The party as registered: the alumnus, a spouse if the guest list says yes or maybe, the kids, plus whatever an admin added. Parents are never registered. */
+export const registeredKinds = (p: Party): Kinds => ({ alumnus: 1, spouse: (p.spouse === 'no' ? 0 : 1) + p.extraSpouse, kids: p.children + p.extraKids, parents: 0 })
 
 /** A head count with no breakdown (an older phone, an old row): alumnus first, then spouse, then kids. Same rule as the server. */
 export function splitHeads(heads: number, cap: Kinds): Kinds {
   const alumnus = Math.min(1, heads)
   const spouse = Math.min(cap.spouse, heads - alumnus)
-  return { alumnus, spouse, kids: heads - alumnus - spouse }
+  return { alumnus, spouse, kids: heads - alumnus - spouse, parents: 0 }
 }
 
 /** Who one scan counted. Rows saved before migration 14 have only qty. */
 export function eventKinds(e: ScanEvent, party: Party): Kinds {
-  if (e.alumnus != null || e.spouse != null || e.kids != null) return { alumnus: e.alumnus ?? 0, spouse: e.spouse ?? 0, kids: e.kids ?? 0 }
+  if (e.alumnus != null || e.spouse != null || e.kids != null || e.parents != null) return { alumnus: e.alumnus ?? 0, spouse: e.spouse ?? 0, kids: e.kids ?? 0, parents: e.parents ?? 0 }
   return splitHeads(e.qty, registeredKinds(party))
 }
 

@@ -373,7 +373,7 @@ do $t$
 declare ps text;
 begin
   select string_agg(column_name, ',' order by ordinal_position) into ps from information_schema.columns where table_name = 'party_state';
-  perform _ok(ps = 'party_id,entitled,entered,entered_at,headcount,possible_duplicate,security_alumnus,security_spouse,security_kids,entry_alumnus,entry_spouse,entry_kids,dinner_alumnus,dinner_spouse,dinner_kids', 'party_state carries entry totals and per-stage totals by kind');
+  perform _ok(ps = 'party_id,entitled,entered,entered_at,headcount,possible_duplicate,security_alumnus,security_spouse,security_kids,security_parents,entry_alumnus,entry_spouse,entry_kids,entry_parents,dinner_alumnus,dinner_spouse,dinner_kids,dinner_parents', 'party_state carries entry totals and per-stage totals by kind');
   perform _ok((select count(*) from counters where kind = 'dinner' and active) = 10, 'dinner counters are on again');
   perform _ok((select count(*) from counters where kind = 'security') = 2 and (select label from checkpoints where code = 'entry') = 'Event check-in', 'security counters exist and the entry stage is called Event check-in');
   raise notice 'MIGRATION 9 SUPERSEDED CHECKS PASSED';
@@ -658,7 +658,7 @@ begin
   r := push_batch(jsonb_build_array(_evc(p1, 'entry', 0, 1, 0, null, d1)));
   perform _ok(r->0->>'reason' like 'Only 1 spouse on this pass%', 'more spouses than registered are refused, with the admin route named');
   r := push_batch(jsonb_build_array(_evc(p1, 'entry', 0, 0, 2, null, d1)));
-  perform _ok(r->0->>'reason' like 'Only 2 kids on this pass%', 'more kids than registered are refused');
+  perform _ok(r->0->>'reason' like 'A reason is required%', 'more kids than registered need a reason from a volunteer');
   r := push_batch(jsonb_build_array(_evc(p1, 'entry', 0, 0, 1, null, d1)));
   perform _ok(r->0->>'status' = 'accepted', 'the other kid can come later');
   r := push_batch(jsonb_build_array(_evc(p1, 'entry', 0, 0, 0, null, d1)));
@@ -667,7 +667,7 @@ begin
   perform _ok(r->0->>'reason' like '%Invalid%', 'two alumni in one scan is refused');
   perform _back();
   perform _ok((select entered and headcount = 4 and entry_alumnus = 1 and entry_spouse = 1 and entry_kids = 2 and entitled = 4 from party_state where party_id = p1), 'party_state adds the parts per kind');
-  perform _ok((select bool_and(qty = n_alumnus + n_spouse + n_kids) from scan_events where party_id = p1), 'every scan''s total equals its parts');
+  perform _ok((select bool_and(qty = n_alumnus + n_spouse + n_kids + n_parents) from scan_events where party_id = p1), 'every scan''s total equals its parts');
 
   -- Dinner sits behind the event check-in, per kind
   perform _as('volunteer1@homecoming.test');
@@ -735,7 +735,7 @@ begin
   r := push_batch(jsonb_build_array(_evc(p2, 'security', 0, 0, 1, null, d1)));
   perform _ok(r->0->>'status' = 'accepted', 'screening can also come in parts');
   r := push_batch(jsonb_build_array(_evc(p2, 'security', 0, 0, 1, null, d1)));
-  perform _ok(r->0->>'reason' like 'Only 1 kids on this pass%', 'security is capped by the registered party');
+  perform _ok(r->0->>'reason' like 'A reason is required%', 'security: kids above the registered party need a reason from a volunteer');
   perform _back();
 
   -- p2 already has event check-in totals from before security was switched on; a fresh party shows the chain
@@ -991,4 +991,108 @@ begin
   perform _ok(s->>'passPrefix' = 'HC27', 'get_settings follows a changed prefix');
   update event_settings set pass_prefix = 'GH26';
   raise notice 'MIGRATION 20 CHECKS PASSED';
+end $t$;
+
+-- Migration 21: parents, and kids and parents added at the door.
+do $t$
+declare
+  r jsonb; reg uuid := '00000000-0000-0000-0000-0000000000d1'; big uuid := '00000000-0000-0000-0000-0000000000d2';
+  d3 uuid := gen_random_uuid(); e1 jsonb; cols text;
+begin
+  select string_agg(column_name, ',' order by ordinal_position) into cols from information_schema.columns where table_name = 'party_state' and column_name like '%parents';
+  perform _ok(cols = 'security_parents,entry_parents,dinner_parents', 'party_state carries parents per stage');
+  insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children) values
+    (reg, 'GH26-M21A', 'tok-m21a', 'Door One', 2004, 'no', 1),
+    (big, 'GH26-M21B', 'tok-m21b', 'Door Big', 2005, 'no', 6);
+  update event_settings set security_step = false, campus_code = 'VSKP', campus_name = 'Visakhapatnam';
+
+  -- A volunteer (first stage = Event check-in at this campus)
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(reg, 'entry', 1, 0, 1, null, d3)));
+  perform _ok(r->0->>'status' = 'accepted', 'a volunteer checks in what the list says with no reason');
+  r := push_batch(jsonb_build_array(_evc(reg, 'entry', 0, 0, 1, null, d3)));
+  perform _ok(r->0->>'reason' like 'A reason is required%', 'a volunteer adding a kid above the list without a reason is refused');
+  r := push_batch(jsonb_build_array(_evc(reg, 'entry', 0, 0, 0, null, d3, 0, '{"parents":1,"qty":1}')));
+  perform _ok(r->0->>'reason' like 'A reason is required%', 'a volunteer adding a parent without a reason is refused');
+  r := push_batch(jsonb_build_array(_evc(reg, 'entry', 0, 0, 1, null, d3, 0, '{"reason":"no"}')));
+  perform _ok(r->0->>'reason' like 'A reason is required%', 'a reason under 3 letters does not count');
+  r := push_batch(jsonb_build_array(_evc(reg, 'entry', 0, 0, 2, null, d3, 0, '{"reason":"Guest brought family"}')));
+  perform _ok(r->0->>'status' = 'accepted', 'a volunteer takes the kids up to 3 with a reason');
+  r := push_batch(jsonb_build_array(_evc(reg, 'entry', 0, 0, 1, null, d3, 0, '{"reason":"Guest brought family"}')));
+  perform _ok(r->0->>'reason' like 'Only 3 kids on this pass%', 'a fourth kid is refused for a volunteer (the limit is on the stage total, not per scan)');
+  r := push_batch(jsonb_build_array(_evc(reg, 'entry', 0, 0, 0, null, d3, 0, '{"parents":2,"qty":2,"reason":"Guest brought family"}')));
+  perform _ok(r->0->>'status' = 'accepted', 'a volunteer takes 2 parents with a reason');
+  r := push_batch(jsonb_build_array(_evc(reg, 'entry', 0, 0, 0, null, d3, 0, '{"parents":1,"qty":1,"reason":"Guest brought family"}')));
+  perform _ok(r->0->>'reason' like 'Only 2 parents on this pass%', 'a third parent is refused for a volunteer');
+  r := push_batch(jsonb_build_array(_evc(reg, 'entry', 0, 0, 0, null, d3, 0, '{"parents":-1,"qty":-1}')));
+  perform _ok(r->0->>'reason' like '%Invalid%', 'negative parents are refused');
+  -- a pass registered with 6 kids keeps its 6 (the limit is the larger of the two); it needs no reason up to 6
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 1, 0, 6, null, d3)));
+  perform _ok(r->0->>'status' = 'accepted', 'a pass registered with 6 kids can bring 6 with no reason');
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 1, null, d3, 0, '{"reason":"Guest brought family"}')));
+  perform _ok(r->0->>'reason' like 'Only 6 kids on this pass%', 'but no more than 6 for a volunteer');
+  -- an older phone (head count only) cannot go above the list
+  r := push_batch(jsonb_build_array(_ev(reg, 'entry', 1, null, d3)));
+  perform _ok(r->0->>'reason' is not null and r->0->>'status' = 'rejected', 'a heads-only scan cannot add kids or parents');
+  perform _back();
+  perform _ok((select entry_kids = 3 and entry_parents = 2 and headcount = 6 from party_state where party_id = reg), 'party_state counts kids and parents, and headcount includes them');
+  perform _ok((select reason = 'Guest brought family' from scan_events where party_id = reg and n_parents = 2), 'the reason is kept on the scan');
+
+  -- Staff are held to the same limit and the same reason rule
+  perform _as('staff@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 0, null, d3, 0, '{"parents":1,"qty":1}')));
+  perform _ok(r->0->>'reason' like 'A reason is required%', 'staff also give a reason for a parent');
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 0, null, d3, 0, '{"parents":3,"qty":3,"reason":"Registered late"}')));
+  perform _ok(r->0->>'reason' like 'Only 2 parents on this pass%', 'staff stop at 2 parents');
+  perform _back();
+
+  -- An admin: up to 50, no reason
+  perform _as('admin@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 20, null, d3, 0, '{"parents":30,"qty":50}')));
+  perform _ok(r->0->>'status' = 'accepted', 'an admin adds kids and parents above the list with no reason');
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 0, null, d3, 0, '{"parents":21,"qty":21}')));
+  perform _ok(r->0->>'reason' like 'Only 50 parents on this pass%', 'an admin is stopped at 50 parents');
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 25, null, d3)));
+  perform _ok(r->0->>'reason' like 'Only 50 kids on this pass%', 'an admin is stopped at 50 kids');
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 24, null, d3, 0, '{"parents":20,"qty":44}')));
+  perform _ok(r->0->>'status' = 'accepted', 'an admin can fill up to exactly 50');
+  perform _back();
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 0, null, d3, 0, '{"parents":1,"qty":1,"reason":"Guest brought family"}')));
+  perform _ok(r->0->>'reason' like 'Only 2 parents on this pass%', 'what an admin counted does not widen the volunteer limit (' || coalesce(r->0->>'reason', 'none') || ')');
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 0, null, d3, 0, '{"spouse":0,"qty":0}')));
+  perform _ok(r->0->>'reason' like '%Nobody%', 'an admin''s larger totals do not turn a volunteer''s empty scan into a limit error');
+  perform _back();
+
+  -- Later stages are capped by the stage before, parents included
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(reg, 'dinner', 1, 0, 2, null, d3, 0, '{"parents":2,"qty":5}')));
+  perform _ok(r->0->>'status' = 'accepted', 'dinner takes parents the event check-in counted, with no reason');
+  r := push_batch(jsonb_build_array(_evc(reg, 'dinner', 0, 0, 0, null, d3, 0, '{"parents":1,"qty":1}')));
+  perform _ok(r->0->>'reason' like 'Only 2 parents through Event check-in%', 'dinner cannot count more parents than the event check-in');
+  perform _back();
+  perform _as('staff@homecoming.test');
+  e1 := _ev(reg, 'entry', 0, null, d3, 0, jsonb_build_object('action', 'void', 'voidsEventId', (select id from scan_events where party_id = reg and n_parents = 2 and checkpoint = 'entry' and action = 'pass'), 'reason', 'oops', 'method', 'staff'));
+  r := push_batch(jsonb_build_array(e1));
+  perform _ok(r->0->>'reason' like 'Undo Dinner first%', 'parents at the event check-in cannot be undone while dinner counts them');
+  perform _back();
+
+  -- Same rule where security is the first stage (BLR)
+  update event_settings set security_step = true, campus_code = 'BLR', campus_name = 'Bengaluru';
+  insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children) values
+    ('00000000-0000-0000-0000-0000000000d3', 'GH26-M21C', 'tok-m21c', 'Door Blr', 2006, 'no', 0);
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc('00000000-0000-0000-0000-0000000000d3', 'security', 1, 0, 0, null, d3, 0, '{"parents":2,"qty":3,"reason":"Registered late"}')));
+  perform _ok(r->0->>'status' = 'accepted', 'at security (BLR) a volunteer adds parents with a reason');
+  r := push_batch(jsonb_build_array(_evc('00000000-0000-0000-0000-0000000000d3', 'entry', 1, 0, 0, null, d3, 0, '{"parents":3,"qty":4}')));
+  perform _ok(r->0->>'reason' like 'Only 2 parents through Security%', 'event check-in cannot count more parents than security');
+  perform _back();
+  update event_settings set security_step = false, campus_code = 'VSKP', campus_name = 'Visakhapatnam';
+
+  -- Privileges stay as migration 17 left them
+  perform _ok(not has_table_privilege('authenticated', 'public.party_state', 'INSERT') and has_table_privilege('authenticated', 'public.party_state', 'SELECT')
+              and not has_table_privilege('anon', 'public.party_state', 'SELECT'), 'party_state is still SELECT-only for signed-in users');
+  perform _ok((select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = '_stage_totals' and pg_get_function_arguments(oid) like '%'
+              and has_function_privilege('authenticated', oid, 'execute')) = 0, 'the stage totals helper is still closed to signed-in users');
+  raise notice 'MIGRATION 21 CHECKS PASSED';
 end $t$;
