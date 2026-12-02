@@ -89,4 +89,6 @@ export type PushResult = { id: string; status: 'accepted' | 'duplicate' } | { id
 const roleRank: Record<Role, number> = { volunteer: 0, staff: 1, admin: 2, dev: 3 }
 /** A staff account only looks at Stats: no scanning, search, registering, counters or records. Admins and devs do all of that and more. */
 export const isViewer = (s: Session | null) => s?.role === 'staff'
+/** Dev-only tools. A plain admin does not get them. */
+export const isDev = (s: Session | null) => s?.role === 'dev'
 export const hasRole = (s: Session | null, min: Role) => !!s && roleRank[s.role] >= roleRank[min]

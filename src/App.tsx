@@ -4,7 +4,7 @@ import { AccountSheet } from './components/AccountSheet.tsx'
 import { TabBar } from './components/layout.tsx'
 import { Sprite } from './components/ui.tsx'
 import type { AdminPath } from './lib/adminPages.ts'
-import { hasRole, isViewer } from './lib/types.ts'
+import { hasRole, isDev, isViewer } from './lib/types.ts'
 import { prefs } from './lib/prefs.ts'
 import { startSync } from './lib/sync.ts'
 import { ui } from './lib/ui.ts'
@@ -29,6 +29,7 @@ const ADMIN_SCREENS: Record<AdminPath, LazyExoticComponent<ComponentType>> = {
 const GuestDetailScreen = lazy(() => import('./screens/GuestDetail.tsx').then((m) => ({ default: m.GuestDetailScreen })))
 const RegisterScreen = lazy(() => import('./screens/Register.tsx').then((m) => ({ default: m.RegisterScreen })))
 const ReviewScreen = lazy(() => import('./screens/Review.tsx').then((m) => ({ default: m.ReviewScreen })))
+const SimulateScreen = lazy(() => import('./screens/Simulate.tsx').then((m) => ({ default: m.SimulateScreen })))
 const StatsScreen = lazy(() => import('./screens/Stats.tsx').then((m) => ({ default: m.StatsScreen })))
 
 export default function App() {
@@ -71,6 +72,7 @@ function Shell() {
         <Route path="/register" element={<RegisterScreen />} />
         <Route path="/activity" element={<ActivityScreen />} />
         <Route path="/guest/:id" element={<GuestDetailScreen />} />
+        {isDev(role) && <Route path="/dev/simulate" element={<SimulateScreen />} />}
         {admin && <Route path="/stats" element={<StatsScreen />} />}
         {admin && <Route path="/stats/review" element={<ReviewScreen />} />}
         {admin && (Object.keys(ADMIN_SCREENS) as AdminPath[]).map((path) => {

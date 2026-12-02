@@ -13,7 +13,7 @@ import { leaveLayers } from '../lib/layers.ts'
 import { applyAppearance, prefs } from '../lib/prefs.ts'
 import { checkOnline } from '../lib/sync.ts'
 import { ui } from '../lib/ui.ts'
-import { hasRole, isViewer } from '../lib/types.ts'
+import { hasRole, isDev, isViewer } from '../lib/types.ts'
 import { DemoTools } from './DemoTools.tsx'
 import { Alert, Btn, CampusBadge, Chip, Group, Icon, RadioList, Seg, Sheet, Switch } from './ui.tsx'
 
@@ -130,6 +130,16 @@ export function AccountSheet() {
                 <Icon name="chev-r" size="s" className="chev" />
               </button>
             ))}
+          </Group>
+        )}
+
+        {isDev(s) && (
+          <Group header="Dev" footer="Scans the test guests one after another through the real check-in and sync.">
+            <button type="button" className="cell" onClick={() => go('/dev/simulate')}>
+              <Icon name="scan" size="m" style={{ color: 'var(--text2)' }} />
+              <span className="grow">Scan simulator</span>
+              <Icon name="chev-r" size="s" className="chev" />
+            </button>
           </Group>
         )}
 
