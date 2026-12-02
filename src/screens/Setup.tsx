@@ -80,7 +80,8 @@ function ReadyStep() {
   const [picker, setPicker] = useState(false)
   const [counter, setCounter] = useState<string | null>(null)
   const stats = useLiveQuery(async () => {
-    const parties = await db.parties.toArray()
+    // Removed guests stay in the local table until the next full sync but are not on the list, so Stats and Search skip them too.
+    const parties = (await db.parties.toArray()).filter((x) => !x.deletedAt)
     return { parties: parties.length, guests: parties.reduce((n, x) => n + x.partySize, 0) }
   }, [])
   // Signed in before on this phone: go straight back to the counter they used last time, without asking.
