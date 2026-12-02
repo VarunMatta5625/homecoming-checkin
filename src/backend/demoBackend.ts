@@ -5,11 +5,15 @@ import { newId } from '../lib/ids.ts'
 import { prefs } from '../lib/prefs.ts'
 import { groupByParty, liveEvents, partyState } from '../lib/state.ts'
 import type { Counter } from '../lib/config.ts'
+import type { SavedDetails } from '../lib/details.ts'
 import type { OutboxItem, PushResult, ScanEvent, Session } from '../lib/types.ts'
 import { demoSnapshot } from './demo.ts'
 import type { AdminUser, AuditEntry, AuditPage, Backend, DeviceRow, FlushPreview, FlushResult, SignInResult } from './types.ts'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Details noted at check-in, kept for this session so the demo's guest page can show them. */
+const demoDetails = new Map<string, SavedDetails>()
 
 const ACCOUNTS: Record<string, Session> = {
   volunteer: { actorId: 'u-rahul', email: 'rahul.teja@gitam.in', name: 'Rahul Teja', role: 'volunteer' },
@@ -70,6 +74,13 @@ export const demoBackend: Backend = {
   async pushBatch(items: OutboxItem[]): Promise<PushResult[]> {
     if (!(await demoBackend.ping())) throw new Error('offline')
     await sleep(350)
+    for (const i of items) {
+      if (i.type !== 'details') continue
+      const d = i.payload as { partyId: string } & Record<'location' | 'organisation' | 'designation' | 'note', string>
+      const was = demoDetails.get(d.partyId)
+      const keep = (k: 'location' | 'organisation' | 'designation' | 'note') => d[k] || was?.[k] || ''
+      demoDetails.set(d.partyId, { location: keep('location'), organisation: keep('organisation'), designation: keep('designation'), note: keep('note'), by: prefs.get().session?.name ?? null, at: Date.now() })
+    }
     return items.map((i) => ({ id: i.id, status: 'accepted' as const }))
   },
   async ping() {
@@ -160,6 +171,10 @@ export const demoBackend: Backend = {
     const p = await db.parties.get(partyId)
     return p ? { mobile: '+91 98765' + p.mobileLast4.padStart(5, '0'), email: null } : null
   },
+  async getPartyDetails(partyId) {
+    await sleep(150)
+    return demoDetails.get(partyId) ?? null
+  },
   async raiseParty() {
     await sleep(250)
   },
@@ -207,6 +222,8 @@ export const demoBackend: Backend = {
       pass_code: p.passCode, qr_token: p.qrToken, lead_name: p.leadName, batch_year: p.batchYear, school: p.school, department: p.department,
       course: p.course, mobile_last4: p.mobileLast4, spouse: p.spouse, children: p.children, parents: p.parents, party_size: p.partySize, parking: p.parking,
       mobile: null, email: null,
+      location: demoDetails.get(p.id)?.location ?? '', organisation: demoDetails.get(p.id)?.organisation ?? '',
+      designation: demoDetails.get(p.id)?.designation ?? '', note: demoDetails.get(p.id)?.note ?? '',
     }))
   },
 }

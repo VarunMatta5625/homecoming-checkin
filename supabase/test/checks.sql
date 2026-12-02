@@ -197,7 +197,7 @@ begin
   perform _ok((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
-      and p.proname not in ('_as', '_as_token', '_back', '_try', '_ok', '_ev', '_evc')) = 24, 'signed-in users can execute exactly the 24 functions the app needs');
+      and p.proname not in ('_as', '_as_token', '_back', '_try', '_ok', '_ev', '_evc')) = 25, 'signed-in users can execute exactly the 25 functions the app needs');
 
   -- Sign-up hook: only listed emails may create an account, and only Supabase Auth may run the hook
   execute 'set local role supabase_auth_admin';
@@ -1228,4 +1228,40 @@ begin
   perform _ok(_try('select admin_raise_party(''' || pid || ''', 0, 1, 0, ''One more'')') like '%10 parents at most%', 'the tenth parent is the last');
   perform _back();
   raise notice 'MIGRATION 25 CHECKS PASSED';
+end $t$;
+
+-- Migration 26: notes about a guest, collected at Event check-in.
+do $t$
+declare r jsonb; e text; pid uuid := '00000000-0000-0000-0000-0000000000f4'; d jsonb; ex jsonb;
+begin
+  insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children) values (pid, 'GH26-M26A', 'tok-m26a', 'Details Guest', 2003, 'no', 0);
+  perform _as('volunteer1@homecoming.test');
+  perform _ok(_try('select * from party_details') like 'permission denied%', 'nobody can read party_details directly');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'details', 'payload', jsonb_build_object('partyId', pid, 'location', ' Pune ', 'organisation', 'Acme', 'designation', '', 'note', ''))));
+  perform _ok(r->0->>'status' = 'accepted', 'a volunteer can save details');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'details', 'payload', jsonb_build_object('partyId', pid, 'location', '', 'organisation', '', 'designation', 'Manager', 'note', 'Met at the stage'))));
+  perform _ok(r->0->>'status' = 'accepted', 'a later save adds to the first');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'details', 'payload', jsonb_build_object('partyId', pid, 'location', '', 'organisation', '', 'designation', '', 'note', ''))));
+  perform _ok(r->0->>'status' = 'rejected' and r->0->>'reason' like 'Nothing to save%', 'a save with every field empty is refused');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'details', 'payload', jsonb_build_object('partyId', pid, 'note', repeat('x', 501)))));
+  perform _ok(r->0->>'status' = 'rejected' and r->0->>'reason' like 'A note is too long%', 'a note over 500 letters is refused');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'details', 'payload', jsonb_build_object('partyId', gen_random_uuid(), 'note', 'x'))));
+  perform _ok(r->0->>'status' = 'rejected' and r->0->>'reason' like 'Unknown guest%', 'details for an unknown guest are refused');
+  perform _ok(_try('select get_party_details(''' || pid || ''')') like '%not authorised%', 'a volunteer cannot read details');
+  perform _back();
+  perform _as('staff@homecoming.test');
+  e := _try(format('select push_batch(%L::jsonb)', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'details', 'payload', jsonb_build_object('partyId', pid, 'note', 'x')))::text));
+  perform _ok(e like '%Staff can only view Stats%', 'a staff account cannot save details');
+  perform _ok(_try('select get_party_details(''' || pid || ''')') like '%not authorised%', 'staff cannot read details');
+  perform _back();
+  perform _as('admin@homecoming.test');
+  d := get_party_details(pid);
+  perform _ok(d->>'location' = 'Pune' and d->>'organisation' = 'Acme' and d->>'designation' = 'Manager' and d->>'note' = 'Met at the stage', 'an admin reads the merged details, trimmed');
+  perform _ok(d->>'by' is not null and (d->>'at')::bigint > 0, 'the details say who saved them last and when');
+  perform _ok(get_party_details(gen_random_uuid()) is null, 'a guest with no details gives null');
+  ex := admin_export_passes();
+  perform _ok((select bool_and(x ? 'location' and x ? 'organisation' and x ? 'designation' and x ? 'note') from jsonb_array_elements(ex) x), 'the pass export carries the details columns');
+  perform _ok((select x->>'designation' from jsonb_array_elements(ex) x where x->>'pass_code' = 'GH26-M26A') = 'Manager', 'the export has this guest''s details');
+  perform _back();
+  raise notice 'MIGRATION 26 CHECKS PASSED';
 end $t$;

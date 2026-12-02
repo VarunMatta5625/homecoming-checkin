@@ -1,6 +1,7 @@
 import type { GuestRow, PassRow } from '../lib/guestImport.ts'
 import type { Counter } from '../lib/config.ts'
 import type { Campus } from '../lib/campus.ts'
+import type { SavedDetails } from '../lib/details.ts'
 import type { OutboxItem, Party, PartyContact, PushResult, ScanEvent, Session, Role } from '../lib/types.ts'
 
 /** One campus that accepted the person at sign-in. A dev is on every campus, so they get to choose. */
@@ -148,6 +149,8 @@ export interface Backend {
   resolveReview(partyId: string, note: string): Promise<void>
   /** Staff. The guest's full mobile and email, or null when the server has none yet (a guest registered on a phone that has not synced). The server records each lookup. */
   getContact(partyId: string): Promise<PartyContact | null>
+  /** Admin: what was noted about a guest at Event check-in, or null when nothing was. Needs signal. */
+  getPartyDetails(partyId: string): Promise<SavedDetails | null>
   /** Admin. Adds spouses or kids to the registered party (audited, with the reason). */
   raiseParty(partyId: string, add: { spouse: number; parents: number; kids: number }, reason: string): Promise<void>
   /** Admin. Sets how many counters a stage has (1 to 20) and returns that stage's counters. 'gate' is Event check-in. */

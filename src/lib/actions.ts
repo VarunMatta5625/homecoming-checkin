@@ -11,7 +11,8 @@ import { countersStore } from './counters.ts'
 import { aboveList, allowance, doorLimitOf, undoBlockedBy, STAGE_LABEL, whyNot } from './stage.ts'
 import { headsOf, liveEvents, partyState, registeredKinds, splitHeads, type Kinds } from './state.ts'
 import type { Checkpoint } from './types.ts'
-import { hasRole } from './types.ts'
+import { hasRole, isViewer } from './types.ts'
+import { hasDetails, type GuestDetails } from './details.ts'
 
 /** "Rahul Teja" -> "Rahul T." */
 export function shortName(name: string) {
@@ -79,6 +80,18 @@ export async function checkIn(partyId: string, who: Kinds | number, method: Meth
     return [passOf(partyId, checkpoint, kinds, method, above ? why : undefined)]
   })
   return saved!
+}
+
+/**
+ * Save what a volunteer noted about a guest after an Event check-in. It goes through the outbox like a scan, so it works without signal.
+ * Nothing is saved when every field is empty. The server only overwrites the fields filled in, so a blank never erases an earlier note.
+ */
+export async function saveDetails(partyId: string, d: GuestDetails) {
+  if (!hasDetails(d) || isViewer(prefs.get().session)) return
+  ctx()
+  const payload = { partyId, location: d.location.trim(), organisation: d.organisation.trim(), designation: d.designation.trim(), note: d.note.trim() }
+  await db.outbox.add({ id: newId(), type: 'details', payload, attempts: 0, createdAt: nextStamp() })
+  if (net.get().online) kickSync()
 }
 
 /** Undo = a compensating void event. The original row is never touched. */

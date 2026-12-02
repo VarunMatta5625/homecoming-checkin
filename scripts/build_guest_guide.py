@@ -127,7 +127,7 @@ def build():
     s.append(Paragraph("Things that commonly go wrong", H2))
     s += bullets(TROUBLE)
     s.append(Paragraph("The pass list", H2))
-    s.append(Paragraph("<b>Download the pass list</b> gives a CSV of every current guest: pass code, QR token, name, batch, school, department, course, last 4 digits, spouse, children, parents, party size, parking, and the full mobile and email. Use it to send passes and to print QR codes.", P))
+    s.append(Paragraph("<b>Download the pass list</b> gives a CSV of every current guest: pass code, QR token, name, batch, school, department, course, last 4 digits, spouse, children, parents, party size, parking, the full mobile and email, and the location, organisation, designation and note that volunteers entered at Event check-in (blank when nothing was entered). Use it to send passes and to print QR codes.", P))
     s.append(Paragraph("The pass list contains personal details. Keep the file on a trusted computer, share it only with the people who send the passes, and delete it when the job is done. The app records each download in the audit log, with the time and who did it.", P))
     s.append(Paragraph("Privacy", H2))
     s.append(Paragraph("Do not email the filled guest list or the pass list around, and do not upload them anywhere except this app. The app never keeps full mobile numbers or emails on volunteers' phones: phones hold only the last 4 digits. Only admins can open a full contact, and each look-up is recorded.", P))

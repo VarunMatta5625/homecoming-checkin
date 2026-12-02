@@ -93,6 +93,8 @@
 .cell .chev{color:var(--text2);opacity:.7}
 .cell input{border:0;background:transparent;outline:none;font-size:17px;flex:1;min-width:0;color:var(--text);text-align:right}
 .cell input::placeholder{color:var(--text3)}
+.cell textarea{border:0;background:transparent;outline:none;font-size:17px;width:100%;resize:none;color:var(--text);padding:0;line-height:1.35}
+.cell textarea::placeholder{color:var(--text3)}
 .lead{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex:none;color:#fff}
 
 /* rows (search results / activity) */
