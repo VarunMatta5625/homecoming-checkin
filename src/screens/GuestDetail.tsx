@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { backend } from '../backend/index.ts'
 import { useNavigate, useParams } from 'react-router-dom'
 import { CorrectionSheet } from '../components/CorrectionSheet.tsx'
 import { Empty, Btn, Chip, Group, Icon, NavBar, ParkingChip } from '../components/ui.tsx'
 import { AddToPartySheet } from '../components/AddToPartySheet.tsx'
 import { useCampus } from '../lib/campus.ts'
+import type { SavedDetails } from '../lib/details.ts'
 import { counterLabel } from '../lib/counters.ts'
 import { describeAll, describeKinds, STAGE_LABEL, stagesOf } from '../lib/stage.ts'
 import { eventKinds, headsOf } from '../lib/state.ts'
@@ -47,6 +48,25 @@ function ContactGroup({ partyId }: { partyId: string }) {
       </Group>
       {error && <div className="err-msg"><Icon name="alert" size="s" />{error}</div>}
     </>
+  )
+}
+
+/** Admin only. What a volunteer noted about the guest at Event check-in. Shown when there is something and there is signal. */
+function DetailsGroup({ partyId }: { partyId: string }) {
+  const [d, setD] = useState<SavedDetails | null>(null)
+  useEffect(() => {
+    let on = true
+    backend.getPartyDetails(partyId).then((x) => on && setD(x), () => {})
+    return () => { on = false }
+  }, [partyId])
+  if (!d) return null
+  const rows: [string, string][] = [['Location', d.location], ['Organisation', d.organisation], ['Designation', d.designation], ['Note', d.note]]
+  return (
+    <Group header="Noted at check-in" style={{ marginTop: 16 }} footer={(d.by ? 'Last saved by ' + d.by + ' · ' : 'Last saved ') + fmtTime(d.at) + '. Only admins see this.'}>
+      {rows.filter(([, v]) => v).map(([k, v]) => (
+        <div key={k} className="cell"><span style={{ width: 112, flex: 'none' }}>{k}</span><span className="val" style={{ whiteSpace: 'normal', textAlign: 'right' }}>{v}</span></div>
+      ))}
+    </Group>
   )
 }
 
@@ -126,6 +146,7 @@ export function GuestDetailScreen() {
       {sorted.length > 1 && <div style={{ marginTop: 12 }}><Timeline events={sorted} party={party} /></div>}
 
       {admin && <ContactGroup key={party.id} partyId={party.id} />}
+      {admin && <DetailsGroup key={'d' + party.id} partyId={party.id} />}
 
       {admin ? (
         <div className="px" style={{ paddingTop: 16 }}>

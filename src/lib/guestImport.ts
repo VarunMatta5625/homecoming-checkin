@@ -264,9 +264,14 @@ export interface PassRow {
   parking: string
   mobile: string | null
   email: string | null
+  /** Noted at Event check-in; blank when nothing was. */
+  location: string
+  organisation: string
+  designation: string
+  note: string
 }
 
-const PASS_COLUMNS: (keyof PassRow)[] = ['pass_code', 'qr_token', 'lead_name', 'batch_year', 'school', 'department', 'course', 'mobile_last4', 'spouse', 'children', 'parents', 'party_size', 'parking', 'mobile', 'email']
+const PASS_COLUMNS: (keyof PassRow)[] = ['pass_code', 'qr_token', 'lead_name', 'batch_year', 'school', 'department', 'course', 'mobile_last4', 'spouse', 'children', 'parents', 'party_size', 'parking', 'mobile', 'email', 'location', 'organisation', 'designation', 'note']
 export const passListCsv = (rows: PassRow[]) => toCsv(PASS_COLUMNS, rows.map((r) => PASS_COLUMNS.map((c) => r[c])))
 
 /** Saves text as a file on the user's computer. */

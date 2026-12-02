@@ -14,6 +14,7 @@ import { checkOnline } from '../lib/sync.ts'
 import { ui } from '../lib/ui.ts'
 import { hasRole, type Method, type Party } from '../lib/types.ts'
 import { AddToPartySheet } from './AddToPartySheet.tsx'
+import { DetailsStep } from './DetailsStep.tsx'
 import { Btn, Group, RadioList, ResultHead, Sheet, Stepper, Switch } from './ui.tsx'
 
 export type Flow = { kind: 'guest'; partyId: string; method: Method } | { kind: 'unrec' } | { kind: 'notfound'; code?: string }
@@ -58,6 +59,8 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   /** First stage, everyone expected is in: the volunteer chose to add more kids or parents. */
   const [more, setMore] = useState(false)
   const [reason, setReason] = useState<string | null>(null)
+  /** Event check-in just saved: the optional notes step is showing. */
+  const [collect, setCollect] = useState<{ heads: number } | null>(null)
   const now = useNow(1000)
   const isAdmin = hasRole(session, 'admin')
 
@@ -93,7 +96,8 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
       const event = await checkIn(party.id, who, flow.kind === 'guest' ? flow.method : 'search', stage, needReason ? reason ?? undefined : undefined)
       const rest = headsOf(a.due) - heads
       ui.set({ last: { eventId: event.id, partyId: party.id, title: 'Checked in ' + heads + ' · ' + shortName(party.leadName), sub: label + (rest > 0 ? ' · ' + rest + ' still to come' : ''), until: event.clientAt + UNDO_WINDOW_S * 1000 } })
-      onClose()
+      if (stage === 'entry') setCollect({ heads })
+      else onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t save')
     } finally {
@@ -129,8 +133,9 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   )
 
   return (
-    <Sheet title={kind === 'notfound' ? 'Not found' : label} onClose={onClose} action={details}>
-      {kind === 'ready' && party && a && (
+    <Sheet title={kind === 'notfound' ? 'Not found' : label} onClose={onClose} action={collect ? undefined : details}>
+      {collect && party && <DetailsStep partyId={party.id} name={party.leadName} heads={collect.heads} onFinish={onClose} />}
+      {!collect && kind === 'ready' && party && a && (
         <>
           <ResultHead kind="ok" icon="check-circle" label="Valid" />
           {guest}
@@ -155,7 +160,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
         </>
       )}
 
-      {kind === 'done' && party && a && (
+      {!collect && kind === 'done' && party && a && (
         <>
           <ResultHead kind="ok" icon="check-circle" label="Everyone is in" />
           {guest}
@@ -171,7 +176,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
         </>
       )}
 
-      {kind === 'blocked' && party && (
+      {!collect && kind === 'blocked' && party && (
         <>
           <ResultHead kind="bad" icon="x-circle" label={'Not through ' + (before ?? label) + ' yet'} sub={firstName(party.leadName) + ' · ' + label} />
           {guest}
@@ -183,7 +188,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
         </>
       )}
 
-      {kind === 'unrec' && (
+      {!collect && kind === 'unrec' && (
         <>
           <ResultHead kind="bad" icon="alert" label="Not a Homecoming pass" sub="Unrecognised QR code" />
           <p className="t-body px5" style={{ margin: 0 }}>This QR isn’t one of ours. It may be a payment or website code. Ask the guest to open their Homecoming pass.</p>
@@ -195,7 +200,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
         </>
       )}
 
-      {kind === 'notfound' && (
+      {!collect && kind === 'notfound' && (
         <>
           <ResultHead kind="deep" icon="help" label="Pass not found" sub={flow.kind === 'notfound' && flow.code ? 'Code ' + flow.code : 'Unknown pass'} />
           <p className="t-body px5" style={{ margin: 0 }}>

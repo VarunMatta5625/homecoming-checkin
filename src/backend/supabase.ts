@@ -2,6 +2,7 @@ import { CAMPUSES, HUB, HUB_KEY, HUB_URL } from '../lib/config.ts'
 import { prefs } from '../lib/prefs.ts'
 import type { OutboxItem, Party, PartyContact, PushResult, ScanEvent } from '../lib/types.ts'
 import type { GuestRow, PassRow } from '../lib/guestImport.ts'
+import type { SavedDetails } from '../lib/details.ts'
 import type { AdminUser, AuditCursor, AuditPage, Backend, Cursors, DeviceRow, FlushPreview, FlushResult, ImportResult, Snapshot } from './types.ts'
 import { supabaseAuth } from './auth.ts'
 import { activeConn, campusClient, sb } from './clients.ts'
@@ -154,6 +155,12 @@ export const supabaseBackend: Backend = {
     if (error) fail(error)
     const c = data as { mobile: string | null; email: string | null } | null
     return c?.mobile ? ({ mobile: c.mobile, email: c.email } satisfies PartyContact) : null
+  },
+
+  async getPartyDetails(partyId) {
+    const { data, error } = await sb().rpc('get_party_details', { p_party_id: partyId })
+    if (error) fail(error)
+    return (data as SavedDetails | null) ?? null
   },
 
   async raiseParty(partyId, add, reason) {
