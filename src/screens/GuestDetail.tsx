@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { CorrectionSheet } from '../components/CorrectionSheet.tsx'
 import { Empty, Btn, Chip, Group, Icon, NavBar, ParkingChip } from '../components/ui.tsx'
 import { AddToPartySheet } from '../components/AddToPartySheet.tsx'
+import { WhatsAppPass } from '../components/WhatsAppPass.tsx'
 import { useCampus } from '../lib/campus.ts'
 import type { SavedDetails } from '../lib/details.ts'
 import { counterLabel } from '../lib/counters.ts'
@@ -16,7 +17,8 @@ import { hasRole, type Party, type ScanEvent } from '../lib/types.ts'
 import type { IconName } from '../components/sprite.ts'
 
 /** Admin only. The full number and email are fetched on tap, kept in this component only (never stored on the phone), and the server logs each lookup. */
-function ContactGroup({ partyId }: { partyId: string }) {
+function ContactGroup({ party }: { party: Party }) {
+  const partyId = party.id
   const [state, setState] = useState<'idle' | 'loading' | 'none' | { mobile: string; email: string | null }>('idle')
   const [error, setError] = useState<string | null>(null)
   const show = async () => {
@@ -46,6 +48,7 @@ function ContactGroup({ partyId }: { partyId: string }) {
           </div>
         )}
       </Group>
+      {typeof state === 'object' && <div className="px" style={{ paddingTop: 12 }}><WhatsAppPass party={party} mobile={state.mobile} /></div>}
       {error && <div className="err-msg"><Icon name="alert" size="s" />{error}</div>}
     </>
   )
@@ -145,7 +148,7 @@ export function GuestDetailScreen() {
       </Group>
       {sorted.length > 1 && <div style={{ marginTop: 12 }}><Timeline events={sorted} party={party} /></div>}
 
-      {admin && <ContactGroup key={party.id} partyId={party.id} />}
+      {admin && <ContactGroup key={party.id} party={party} />}
       {admin && <DetailsGroup key={'d' + party.id} partyId={party.id} />}
 
       {admin ? (
