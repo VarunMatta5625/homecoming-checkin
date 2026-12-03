@@ -49,13 +49,15 @@ export interface Counter {
   code: string
   label: string
   /** 'gate' is the Event check-in counter; the codes are older than the screen words. */
-  kind: 'security' | 'gate' | 'dinner'
+  kind: 'verification' | 'security' | 'gate' | 'dinner'
   /** Retired counters can't be picked but keep their name on old scans. */
   active: boolean
 }
 
 /** Used until the phone has the server's list (see lib/counters.ts). Matches the counters table's defaults. */
 export const BUILTIN_COUNTERS: Counter[] = [
+  { code: 'VER-1', label: 'Verification 1', kind: 'verification', active: true },
+  { code: 'VER-2', label: 'Verification 2', kind: 'verification', active: true },
   { code: 'SEC-1', label: 'Security 1', kind: 'security', active: true },
   { code: 'SEC-2', label: 'Security 2', kind: 'security', active: true },
   { code: 'GATE-1', label: 'Event check-in 1', kind: 'gate', active: true },

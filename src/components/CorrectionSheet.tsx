@@ -16,12 +16,12 @@ export function CorrectionSheet({ partyId, onClose }: { partyId: string; onClose
   const [reason, setReason] = useState<string | null>(null)
   const [saved, setSaved] = useState<{ reason: string; at: number; cleared: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const { securityStep } = useCampus()
+  const campus = useCampus()
   const first = useRegistration().at
   if (!view) return null
   const { party, state } = view
   // The stages this party has been through. A reset clears all of them, latest first.
-  const done = stagesOf(securityStep).filter((cp) => state.stages[cp].heads > 0)
+  const done = stagesOf(campus).filter((cp) => state.stages[cp].heads > 0)
   const last = done[done.length - 1]
 
   const apply = async () => {

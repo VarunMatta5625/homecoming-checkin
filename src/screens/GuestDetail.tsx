@@ -101,7 +101,7 @@ export function GuestDetailScreen() {
   const session = prefs.use().session
   const [correct, setCorrect] = useState(false)
   const [adding, setAdding] = useState(false)
-  const { securityStep } = useCampus()
+  const campus = useCampus()
   if (view === undefined) return null
   const back = () => (history.length > 1 ? navigate(-1) : navigate('/search', { replace: true }))
   if (view === null)
@@ -132,7 +132,7 @@ export function GuestDetailScreen() {
       </div>
 
       <Group header="Through the event" footer={'Registered: ' + describeAll(state.registered)}>
-        {stagesOf(securityStep).map((stage) => {
+        {stagesOf(campus).map((stage) => {
           const t = state.stages[stage]
           const here = headsOf(t)
           return (

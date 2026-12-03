@@ -20,13 +20,13 @@ export const activeCounters = (list: Counter[]) => list.filter((c) => c.active)
 export const counterLabel = (code: string) => getCounters().find((c) => c.code === code)?.label ?? code
 
 /** The stage a counter belongs to. The counter kind 'gate' is the Event check-in stage. */
-export const STAGE_OF_KIND: Record<Counter['kind'], Checkpoint> = { security: 'security', gate: 'entry', dinner: 'dinner' }
-export const KIND_OF_STAGE: Record<Checkpoint, Counter['kind']> = { security: 'security', entry: 'gate', dinner: 'dinner' }
+export const STAGE_OF_KIND: Record<Counter['kind'], Checkpoint> = { verification: 'verification', security: 'security', gate: 'entry', dinner: 'dinner' }
+export const KIND_OF_STAGE: Record<Checkpoint, Counter['kind']> = { verification: 'verification', security: 'security', entry: 'gate', dinner: 'dinner' }
 
 export function stageOfCounter(code: string | null | undefined, list: Counter[] = getCounters()): Checkpoint {
   const kind = list.find((c) => c.code === code)?.kind
   if (kind) return STAGE_OF_KIND[kind]
-  return code?.startsWith('SEC-') ? 'security' : code?.startsWith('DINNER-') ? 'dinner' : 'entry'
+  return code?.startsWith('VER-') ? 'verification' : code?.startsWith('SEC-') ? 'security' : code?.startsWith('DINNER-') ? 'dinner' : 'entry'
 }
 
 /** The stage this phone works at, from the counter it chose. Falls back to Event check-in. */
@@ -39,19 +39,19 @@ export function useStage(): Checkpoint {
 /** Where new guests are registered: only the campus's first stage, where a guest first comes in. `at` names that stage. */
 export function useRegistration(): { allowed: boolean; at: Checkpoint } {
   const stage = useStage()
-  const { securityStep } = useCampus()
-  const at = stagesOf(securityStep)[0]!
+  const campus = useCampus()
+  const at = stagesOf(campus)[0]!
   return { allowed: stage === at, at }
 }
 
-/** The counters this campus can use, by stage in running order (Security only where the campus has it). */
+/** The counters this campus can use, by stage in running order (Verification and Security only where the campus has them). */
 export function useCountersByStage(): { stage: Checkpoint; counters: Counter[] }[] {
   const list = useCounters()
-  const { securityStep } = useCampus()
-  return useMemo(() => stagesOf(securityStep).map((stage) => ({ stage, counters: list.filter((c) => KIND_OF_STAGE[stage] === c.kind) })), [list, securityStep])
+  const campus = useCampus()
+  return useMemo(() => stagesOf(campus).map((stage) => ({ stage, counters: list.filter((c) => KIND_OF_STAGE[stage] === c.kind) })), [list, campus])
 }
 
-const KINDS = new Set<string>(['security', 'gate', 'dinner'])
+const KINDS = new Set<string>(['verification', 'security', 'gate', 'dinner'])
 
 /** Counters in natural order (Event check-in 2 before Event check-in 10), grouped by kind. */
 function tidy(raw: Counter[]): Counter[] {

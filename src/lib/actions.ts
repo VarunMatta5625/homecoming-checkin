@@ -9,7 +9,7 @@ import { getCampus } from './campus.ts'
 import { BUILTIN_COUNTERS } from './config.ts'
 import { countersStore } from './counters.ts'
 import { aboveList, allowance, doorLimitOf, undoBlockedBy, STAGE_LABEL, whyNot } from './stage.ts'
-import { headsOf, liveEvents, partyState, registeredKinds, splitHeads, type Kinds } from './state.ts'
+import { headsOf, liveEvents, partyState, registeredKinds, splitHeads, STAGES, type Kinds } from './state.ts'
 import type { Checkpoint } from './types.ts'
 import { hasRole, isViewer } from './types.ts'
 import { hasDetails, type GuestDetails } from './details.ts'
@@ -71,7 +71,7 @@ export async function checkIn(partyId: string, who: Kinds | number, method: Meth
     const kinds = typeof who === 'number' ? splitHeads(who, registeredKinds(party)) : who
     const state = partyState(party, await db.events.where('partyId').equals(partyId).toArray())
     const session = prefs.get().session
-    const a = allowance(state, checkpoint, getCampus().securityStep, doorLimitOf(session))
+    const a = allowance(state, checkpoint, getCampus(), doorLimitOf(session))
     const problem = whyNot(a, kinds)
     if (problem) throw new Error(problem)
     const above = aboveList(a, kinds)
@@ -116,10 +116,9 @@ export async function resetEntry(partyId: string, reason: string) {
   if (!hasRole(s, 'admin')) throw new Error('Only an admin can correct records')
   if (!reason.trim()) throw new Error('A reason is required')
   // Latest stage first: the server will not undo a stage while the next one still counts those people.
-  const rank: Record<Checkpoint, number> = { security: 0, entry: 1, dinner: 2 }
   ctx()
   await commitWith(async () => {
-    const live = liveEvents(await db.events.where('partyId').equals(partyId).toArray()).sort((a, b) => rank[b.checkpoint] - rank[a.checkpoint])
+    const live = liveEvents(await db.events.where('partyId').equals(partyId).toArray()).sort((a, b) => STAGES.indexOf(b.checkpoint) - STAGES.indexOf(a.checkpoint))
     return live.map((o) => build({ partyId, checkpoint: o.checkpoint, action: 'void', qty: 0, voidsEventId: o.id, reason, method: 'staff' }))
   })
 }
@@ -192,7 +191,7 @@ export async function registerOnSpot(input: RegisterInput) {
   }
   const contact: PartyContact = { mobile: '+91' + mobile, email: input.email.trim() || null }
   // Registered on the spot at the first stage. Where that is Event check-in, everyone on the form is checked in with it.
-  // Where it is Security, registering records no check-in: Security checks them in as its own step.
+  // Where Verification or Security comes first, registering records no check-in: that stage does it as its own step.
   const entry = getCampus().securityStep ? null : passOf(party.id, 'entry', registeredKinds(party), 'search')
   await commit(entry ? [entry] : [], { party, contact })
   return { party, entry }

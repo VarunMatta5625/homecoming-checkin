@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Icon } from '../components/ui.tsx'
 import { GOAL, lanes, meals, plates, waterfall } from '../lib/story.ts'
+import type { Steps } from '../lib/stage.ts'
 import type { Row } from '../lib/stats.ts'
 import { Card, ProgressRow, StackBar, type Seg as SegData } from './StatsCharts.tsx'
 
 /** The cards of the Overview and Dinner tabs that tell the night in plain pictures. All worked out from the roster on this phone. */
 
-const LANE_CLS = { notYet: 'seg-exp', atDoor: 'q1', inEvent: 'q3', atDinner: 'q5' } as const
+const LANE_CLS = { notYet: 'seg-exp', verified: 'q2', atDoor: 'q1', inEvent: 'q3', atDinner: 'q5' } as const
 
 export function GoalBar({ arrived, expected }: { arrived: number; expected: number }) {
   const goal = Math.ceil(GOAL * expected)
@@ -23,11 +24,11 @@ export function GoalBar({ arrived, expected }: { arrived: number; expected: numb
   )
 }
 
-type LaneKey = 'notYet' | 'atDoor' | 'inEvent' | 'atDinner'
-const BAR_LABEL: Record<LaneKey, string> = { notYet: 'Not arrived', atDoor: 'At door', inEvent: 'In event', atDinner: 'Dinner' }
+type LaneKey = 'notYet' | 'verified' | 'atDoor' | 'inEvent' | 'atDinner'
+const BAR_LABEL: Record<LaneKey, string> = { notYet: 'Not arrived', verified: 'Verified', atDoor: 'At door', inEvent: 'In event', atDinner: 'Dinner' }
 
-export function Lanes({ rows, security }: { rows: Row[]; security: boolean }) {
-  const ls = useMemo(() => lanes(rows, security), [rows, security])
+export function Lanes({ rows, steps }: { rows: Row[]; steps: Steps }) {
+  const ls = useMemo(() => lanes(rows, steps), [rows, steps])
   const [open, setOpen] = useState<string | null>(null)
   const segs: SegData[] = ls.map((l) => ({ n: l.n, cls: LANE_CLS[l.key], label: BAR_LABEL[l.key] }))
   const shown = ls.find((l) => l.key === open)
@@ -51,7 +52,7 @@ export function Lanes({ rows, security }: { rows: Row[]; security: boolean }) {
           {shown.who.length === 0 && <li className="muted">Nobody here.</li>}
         </ul>
       )}
-      <span className="t-cap muted">{(security ? 'A pile-up in “Cleared Security, not in” means Event check-in is slow. ' : '') + 'Tap a row for the biggest parties.'}</span>
+      <span className="t-cap muted">{(steps.securityStep ? 'A pile-up in “Cleared Security, not in” means Event check-in is slow. ' : '') + 'Tap a row for the biggest parties.'}</span>
     </Card>
   )
 }

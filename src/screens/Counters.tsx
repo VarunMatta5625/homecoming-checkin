@@ -12,8 +12,8 @@ const MAX = 20
 /** Admin: how many counters each stage has. Counters above the number are switched off, never deleted, so old scans keep their names. */
 export function CountersScreen() {
   const list = useCounters()
-  const { securityStep } = useCampus()
-  const stages = stagesOf(securityStep)
+  const campus = useCampus()
+  const stages = stagesOf(campus)
   const now = (kind: Counter['kind']) => activeCounters(list.filter((c) => c.kind === kind)).length
   const [n, setN] = useState<Record<string, number>>(() => Object.fromEntries(stages.map((s) => [s, now(KIND_OF_STAGE[s])])))
   const [busy, setBusy] = useState(false)
