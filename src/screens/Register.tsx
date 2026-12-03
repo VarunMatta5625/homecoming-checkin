@@ -4,6 +4,7 @@ import { Qr } from '../components/Qr.tsx'
 import { Screen } from '../components/layout.tsx'
 import { ActionSheet, Btn, Chip, Group, Icon, ParkingChip, Seg, Sheet, Stepper, Banner } from '../components/ui.tsx'
 import { Wheel } from '../components/Wheel.tsx'
+import { WhatsAppPass } from '../components/WhatsAppPass.tsx'
 import { getCampus, useCampus } from '../lib/campus.ts'
 import { useRegistration } from '../lib/counters.ts'
 import { MAX_PARENTS, REGISTER_MAX_KIDS } from '../lib/config.ts'
@@ -54,7 +55,8 @@ export function RegisterScreen() {
   const [dup, setDup] = useState<Party | null>(null)
   const [discard, setDiscard] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [pass, setPass] = useState<{ party: Party; at: number; offline: boolean } | null>(null)
+  /** The full mobile stays in memory only, for the WhatsApp button on this one screen. */
+  const [pass, setPass] = useState<{ party: Party; mobile: string; at: number; offline: boolean } | null>(null)
   const status = useSyncStatus()
   const navigate = useNavigate()
   const { allowed } = useRegistration()
@@ -86,7 +88,7 @@ export function RegisterScreen() {
         duplicateOf,
       })
       setDup(null)
-      setPass({ party, at: entry.clientAt, offline })
+      setPass({ party, mobile: mobileDigits(form.mobile), at: entry.clientAt, offline })
     } finally {
       setBusy(false)
     }
@@ -104,7 +106,7 @@ export function RegisterScreen() {
 
   // New guests are registered where guests first come in. A phone at another counter goes back to scanning.
   if (!allowed && !pass) return <Navigate to="/scan" replace />
-  if (pass) return <PassView party={pass.party} at={pass.at} offline={pass.offline} onAgain={() => { setPass(null); setForm(EMPTY); setErrors({}); setTried(false) }} />
+  if (pass) return <PassView party={pass.party} mobile={pass.mobile} at={pass.at} offline={pass.offline} onAgain={() => { setPass(null); setForm(EMPTY); setErrors({}); setTried(false) }} />
 
   const errCount = Object.keys(errors).length
   const err = (k: keyof Errors) => errors[k] && <div className="err-msg"><Icon name="alert" size="s" />{errors[k]}</div>
@@ -237,7 +239,7 @@ function YearSheet({ years, current, onPick, onClose }: { years: number[]; curre
   )
 }
 
-function PassView({ party, at, offline, onAgain }: { party: Party; at: number; offline: boolean; onAgain: () => void }) {
+function PassView({ party, mobile, at, offline, onAgain }: { party: Party; mobile: string; at: number; offline: boolean; onAgain: () => void }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
@@ -287,6 +289,7 @@ function PassView({ party, at, offline, onAgain }: { party: Party; at: number; o
         </div>
       )}
       <div className="btns" style={{ marginTop: 20 }}>
+        <WhatsAppPass party={party} mobile={mobile} />
         <Btn kind="secondary" icon="share" onClick={share}>{copied ? 'Copied to clipboard' : 'Share pass'}</Btn>
         <Btn kind="plain" onClick={onAgain}>Register another</Btn>
       </div>

@@ -13,6 +13,7 @@ import { ScanScreen } from './screens/Scan.tsx'
 import { SearchScreen } from './screens/Search.tsx'
 import { SetupScreen } from './screens/Setup.tsx'
 import { PrivacyScreen } from './screens/Privacy.tsx'
+import { GuestPassScreen } from './screens/GuestPass.tsx'
 import { SignInScreen } from './screens/SignIn.tsx'
 import { AccessRemovedScreen } from './screens/AccessRemoved.tsx'
 import { ReplacedScreen } from './screens/Replaced.tsx'
@@ -38,8 +39,8 @@ export default function App() {
   return (
     <div className="gh app">
       <Sprite />
-      {/* The privacy policy is public: Google and guests open it without signing in. */}
-      {pathname === '/privacy' ? <PrivacyScreen /> : !p.session ? <SignInScreen /> : p.accessRemoved ? <AccessRemovedScreen /> : p.replaced ? <ReplacedScreen /> : !p.rosterAt || (!p.counter && !isViewer(p.session)) ? <SetupScreen /> : <Shell />}
+      {/* Public pages: Google and guests open the privacy policy, and guests their pass, without signing in. */}
+      {pathname === '/privacy' ? <PrivacyScreen /> : pathname === '/pass' ? <GuestPassScreen /> : !p.session ? <SignInScreen /> : p.accessRemoved ? <AccessRemovedScreen /> : p.replaced ? <ReplacedScreen /> : !p.rosterAt || (!p.counter && !isViewer(p.session)) ? <SetupScreen /> : <Shell />}
     </div>
   )
 }

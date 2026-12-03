@@ -23,7 +23,7 @@ export function PrivacyScreen() {
       <h2 className="t-head" style={{ margin: '14px 0 0' }}>What this app is</h2>
       <p className="t-body" style={{ margin: 0 }}>
         This app is used by the volunteers, staff and admins of the GITAM {EVENT_NAME} event. Volunteers and admins check alumni guests in at the gate; staff only look at the event totals. It is only for
-        people the organisers have approved. Guests do not use it.
+        people the organisers have approved. Guests do not sign in. A guest registered at the desk can be sent a link by WhatsApp that shows their own pass: their name, pass code and QR.
       </p>
 
       <h2 className="t-head" style={{ margin: '14px 0 0' }}>What we collect, and why</h2>
