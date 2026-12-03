@@ -59,7 +59,8 @@ export interface PartyState {
   needsReview: boolean
 }
 
-const STAGES: Checkpoint[] = ['security', 'entry', 'dinner']
+/** Every stage there is, in running order. A campus runs some of them: see stagesOf(). */
+export const STAGES: Checkpoint[] = ['verification', 'security', 'entry', 'dinner']
 
 /**
  * Derived state, never stored (invariant 5). Mirrors the SQL view party_state: a stage's total is the sum of its passes

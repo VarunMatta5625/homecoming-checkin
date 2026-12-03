@@ -1,8 +1,8 @@
 export type Role = 'volunteer' | 'staff' | 'admin' | 'dev'
 export type Ynm = 'no' | 'yes' | 'maybe'
 export type Parking = 'none' | 'two_wheeler' | 'four_wheeler'
-/** Stages of a visit. 'security' exists at some campuses only; 'entry' is shown as "Event check-in"; 'dinner' is a check-in into the dinner arena. */
-export type Checkpoint = 'security' | 'entry' | 'dinner'
+/** Stages of a visit. 'verification' and 'security' exist at some campuses only; 'entry' is shown as "Event check-in"; 'dinner' is a check-in into the dinner arena. */
+export type Checkpoint = 'verification' | 'security' | 'entry' | 'dinner'
 export type Method = 'qr' | 'search' | 'code' | 'staff'
 
 /** Roster row held on every phone. No full mobile number or email (privacy invariant 6). */

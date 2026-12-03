@@ -92,7 +92,7 @@ describe('computeStats: empty', () => {
     expect(s.decades).toEqual([])
     expect(s.cell.size).toBe(0)
     expect(s.parking).toEqual({ four: { exp: 0, arr: 0 }, two: { exp: 0, arr: 0 } })
-    expect(s.kinds).toEqual({ registered: NO_ONE, stages: { security: NO_ONE, entry: NO_ONE, dinner: NO_ONE } })
+    expect(s.kinds).toEqual({ registered: NO_ONE, stages: { verification: NO_ONE, security: NO_ONE, entry: NO_ONE, dinner: NO_ONE } })
   })
 })
 

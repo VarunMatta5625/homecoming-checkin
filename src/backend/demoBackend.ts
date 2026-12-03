@@ -180,8 +180,8 @@ export const demoBackend: Backend = {
   },
   async setCounterCount(kind, count) {
     await sleep(250)
-    const pre = kind === 'security' ? 'SEC-' : kind === 'gate' ? 'GATE-' : 'DINNER-'
-    const label = kind === 'security' ? 'Security ' : kind === 'gate' ? 'Event check-in ' : 'Dinner '
+    const pre = kind === 'verification' ? 'VER-' : kind === 'security' ? 'SEC-' : kind === 'gate' ? 'GATE-' : 'DINNER-'
+    const label = kind === 'verification' ? 'Verification ' : kind === 'security' ? 'Security ' : kind === 'gate' ? 'Event check-in ' : 'Dinner '
     const had = BUILTIN_COUNTERS.filter((c) => c.kind === kind).length
     return Array.from({ length: Math.max(count, had) }, (_, i): Counter => ({ code: pre + (i + 1), label: label + (i + 1), kind, active: i < count }))
   },

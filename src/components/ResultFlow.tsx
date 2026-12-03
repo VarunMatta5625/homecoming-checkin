@@ -50,7 +50,8 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   const view = usePartyView(flow.kind === 'guest' ? flow.partyId : null)
   const stage = useStage()
   const registration = useRegistration()
-  const { securityStep, passPrefix } = useCampus()
+  const campus = useCampus()
+  const { passPrefix } = campus
   const [picked, setPicked] = useState<Kinds | null>(null)
   const [busy, setBusy] = useState(false)
   const [checking, setChecking] = useState<'idle' | 'busy' | 'still'>('idle')
@@ -66,7 +67,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   const now = useNow(1000)
   const isAdmin = hasRole(session, 'admin')
 
-  const a = view ? allowance(view.state, stage, securityStep, doorLimitOf(session)) : null
+  const a = view ? allowance(view.state, stage, campus, doorLimitOf(session)) : null
   const mode = a ? (more && !a.before ? 'ready' : checkInView(a)) : null
 
   let kind: 'ready' | 'done' | 'blocked' | 'unrec' | 'notfound' | null = null

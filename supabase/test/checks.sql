@@ -373,7 +373,7 @@ do $t$
 declare ps text;
 begin
   select string_agg(column_name, ',' order by ordinal_position) into ps from information_schema.columns where table_name = 'party_state';
-  perform _ok(ps = 'party_id,entitled,entered,entered_at,headcount,possible_duplicate,security_alumnus,security_spouse,security_kids,security_parents,entry_alumnus,entry_spouse,entry_kids,entry_parents,dinner_alumnus,dinner_spouse,dinner_kids,dinner_parents', 'party_state carries entry totals and per-stage totals by kind');
+  perform _ok(ps = 'party_id,entitled,entered,entered_at,headcount,possible_duplicate,security_alumnus,security_spouse,security_kids,security_parents,entry_alumnus,entry_spouse,entry_kids,entry_parents,dinner_alumnus,dinner_spouse,dinner_kids,dinner_parents,verification_alumnus,verification_spouse,verification_kids,verification_parents', 'party_state carries entry totals and per-stage totals by kind');
   perform _ok((select count(*) from counters where kind = 'dinner' and active) = 10, 'dinner counters are on again');
   perform _ok((select count(*) from counters where kind = 'security') = 2 and (select label from checkpoints where code = 'entry') = 'Event check-in', 'security counters exist and the entry stage is called Event check-in');
   raise notice 'MIGRATION 9 SUPERSEDED CHECKS PASSED';
@@ -998,7 +998,7 @@ declare
   d3 uuid := gen_random_uuid(); e1 jsonb; cols text;
 begin
   select string_agg(column_name, ',' order by ordinal_position) into cols from information_schema.columns where table_name = 'party_state' and column_name like '%parents';
-  perform _ok(cols = 'security_parents,entry_parents,dinner_parents', 'party_state carries parents per stage');
+  perform _ok(cols = 'security_parents,entry_parents,dinner_parents,verification_parents', 'party_state carries parents per stage');
   insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children) values
     (reg, 'GH26-M21A', 'tok-m21a', 'Door One', 2004, 'no', 1),
     (big, 'GH26-M21B', 'tok-m21b', 'Door Big', 2005, 'no', 6);
@@ -1264,4 +1264,48 @@ begin
   perform _ok((select x->>'designation' from jsonb_array_elements(ex) x where x->>'pass_code' = 'GH26-M26A') = 'Manager', 'the export has this guest''s details');
   perform _back();
   raise notice 'MIGRATION 26 CHECKS PASSED';
+end $t$;
+
+-- Migration 29: Verification before Security (BLR).
+do $t$
+declare r jsonb; s jsonb; g uuid := '00000000-0000-0000-0000-000000000291'; d uuid := gen_random_uuid();
+begin
+  insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children) values (g, 'GH26-M29A', 'tok-m29a', 'Verify One', 2007, 'yes', 2);
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(g, 'verification', 1, 0, 0, null, d)));
+  perform _ok(r->0->>'reason' like '%no verification stage%', 'a campus without verification refuses verification scans');
+  s := get_settings();
+  perform _ok((s->>'verificationStep')::boolean = false, 'get_settings says the verification stage is off');
+  perform _back();
+
+  update event_settings set security_step = true, verification_step = true, campus_code = 'BLR', campus_name = 'Bengaluru';
+  perform _as('volunteer1@homecoming.test');
+  s := get_settings();
+  perform _ok((s->>'verificationStep')::boolean, 'get_settings says the verification stage is on');
+  r := push_batch(jsonb_build_array(_evc(g, 'security', 1, 0, 0, null, d)));
+  perform _ok(r->0->>'reason' like '%not been through Verification%', 'security refuses a guest who is not verified');
+  r := push_batch(jsonb_build_array(_evc(g, 'verification', 1, 0, 1, null, d)));
+  perform _ok(r->0->>'status' = 'accepted', 'verification accepts part of a party');
+  r := push_batch(jsonb_build_array(_evc(g, 'security', 1, 1, 0, null, d)));
+  perform _ok(r->0->>'reason' like 'Only 0 spouse through Verification%', 'security cannot count a spouse verification has not');
+  r := push_batch(jsonb_build_array(_evc(g, 'security', 1, 0, 1, null, d)));
+  perform _ok(r->0->>'status' = 'accepted', 'security takes who verification cleared');
+  r := push_batch(jsonb_build_array(_evc(g, 'entry', 1, 0, 1, null, d)));
+  perform _ok(r->0->>'status' = 'accepted', 'event check-in follows security as before');
+  r := push_batch(jsonb_build_array(_evc(g, 'verification', 0, 0, 2, null, d)));
+  perform _ok(r->0->>'reason' like 'A reason is required%', 'kids above the list at verification need a reason from a volunteer');
+  perform _back();
+  perform _ok((select verification_alumnus = 1 and verification_kids = 1 and security_kids = 1 from party_state where party_id = g), 'party_state counts the verification stage');
+
+  perform _as('admin@homecoming.test');
+  r := push_batch(jsonb_build_array(_ev(g, 'verification', 0, null, d, 0, jsonb_build_object('action', 'void', 'voidsEventId',
+         (select id from scan_events where party_id = g and checkpoint = 'verification' limit 1), 'reason', 'oops', 'method', 'staff'))));
+  perform _ok(r->0->>'reason' like 'Undo Security first%', 'verification cannot be undone while security counts it');
+  r := admin_set_counter_count('verification', 3);
+  perform _ok(jsonb_array_length(r) = 3 and r->2->>'code' = 'VER-3' and r->2->>'label' = 'Verification 3', 'an admin sets the number of verification counters');
+  perform admin_set_counter_count('verification', 2);
+  perform _back();
+
+  update event_settings set verification_step = false, security_step = false, campus_code = 'VSKP', campus_name = 'Visakhapatnam';
+  raise notice 'MIGRATION 29 CHECKS PASSED';
 end $t$;

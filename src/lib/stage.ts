@@ -1,24 +1,32 @@
+import type { Campus } from './campus.ts'
 import { DOOR_LIMITS } from './config.ts'
-import { eventKinds, headsOf, leftOf, NO_ONE, type Kinds, type PartyState } from './state.ts'
+import { eventKinds, headsOf, leftOf, NO_ONE, STAGES, type Kinds, type PartyState } from './state.ts'
 import { hasRole, type Checkpoint, type Party, type ScanEvent, type Session } from './types.ts'
 
 /** What each stage is called on screen. The codes stay (database and scans); only these words are shown. */
-export const STAGE_LABEL: Record<Checkpoint, string> = { security: 'Security', entry: 'Event check-in', dinner: 'Dinner' }
+export const STAGE_LABEL: Record<Checkpoint, string> = { verification: 'Verification', security: 'Security', entry: 'Event check-in', dinner: 'Dinner' }
 
 /** What a guest is called once through each stage, and before: Search chips and filter. */
 export const STAGE_STATE: Record<Checkpoint, { done: string; todo: string }> = {
+  verification: { done: 'Verified', todo: 'Not verified' },
   security: { done: 'Through Security', todo: 'Not through Security' },
   entry: { done: 'Arrived', todo: 'Not arrived' },
   dinner: { done: 'At dinner', todo: 'Not at dinner' },
 }
 
-/** The stages a campus runs, in order. Security exists at some campuses only. */
-export const stagesOf = (securityStep: boolean): Checkpoint[] => (securityStep ? ['security', 'entry', 'dinner'] : ['entry', 'dinner'])
+/** Which of the optional stages a campus runs. */
+export type Steps = Pick<Campus, 'verificationStep' | 'securityStep'>
 
-export const previousStage = (stage: Checkpoint, securityStep: boolean): Checkpoint | null =>
-  stage === 'dinner' ? 'entry' : stage === 'entry' && securityStep ? 'security' : null
+/** The stages a campus runs, in order. Verification and Security exist at some campuses only. */
+export const stagesOf = (steps: Steps): Checkpoint[] => STAGES.filter((cp) => (cp !== 'verification' || steps.verificationStep) && (cp !== 'security' || steps.securityStep))
 
-export const nextStage = (stage: Checkpoint): Checkpoint | null => (stage === 'security' ? 'entry' : stage === 'entry' ? 'dinner' : null)
+/** The stage that caps this one at this campus, or null where this is the first. */
+export const previousStage = (stage: Checkpoint, steps: Steps): Checkpoint | null => {
+  const run = stagesOf(steps)
+  return run[run.indexOf(stage) - 1] ?? null
+}
+
+export const nextStage = (stage: Checkpoint): Checkpoint | null => STAGES[STAGES.indexOf(stage) + 1] ?? null
 
 const kindsOf = (k: Kinds): Kinds => ({ alumnus: k.alumnus, spouse: k.spouse, kids: k.kids, parents: k.parents })
 
@@ -53,8 +61,8 @@ export interface Allowance {
   waiting: Kinds
 }
 
-export function allowance(state: PartyState, stage: Checkpoint, securityStep: boolean, limit: DoorLimit = DOOR_LIMITS.volunteer): Allowance {
-  const before = previousStage(stage, securityStep)
+export function allowance(state: PartyState, stage: Checkpoint, steps: Steps, limit: DoorLimit = DOOR_LIMITS.volunteer): Allowance {
+  const before = previousStage(stage, steps)
   const base = before ? kindsOf(state.stages[before]) : state.registered
   const cap = before ? base : { ...base, spouse: Math.max(base.spouse, limit.spouse), kids: Math.max(base.kids, limit.kids), parents: Math.max(base.parents, limit.parents) }
   const counted = kindsOf(state.stages[stage])

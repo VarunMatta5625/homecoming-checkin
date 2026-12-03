@@ -12,8 +12,8 @@ export function DemoTools({ onDone }: { onDone: () => void }) {
     <Group header="Demo tools" footer="Only shown while the app runs on demo data.">
       <div className="cell"><span className="grow">Pretend there’s no signal</span><Switch on={p.demoOffline} onChange={(demoOffline) => { prefs.set({ demoOffline }); void checkOnline() }} label="Pretend offline" /></div>
       <div className="cell">
-        <span className="grow">Security stage (Bengaluru)</span>
-        <Switch on={campus.securityStep} onChange={(securityStep) => { setCampus({ ...getCampus(), code: securityStep ? 'BLR' : 'VSKP', name: securityStep ? 'Bengaluru' : 'Visakhapatnam', securityStep }); prefs.set({ counter: null }); onDone() }} label="Security stage" />
+        <span className="grow">Verification and Security (Bengaluru)</span>
+        <Switch on={campus.securityStep} onChange={(securityStep) => { setCampus({ ...getCampus(), code: securityStep ? 'BLR' : 'VSKP', name: securityStep ? 'Bengaluru' : 'Visakhapatnam', securityStep, verificationStep: securityStep }); prefs.set({ counter: null }); onDone() }} label="Verification and Security stages" />
       </div>
       <button type="button" className="cell" onClick={() => { prefs.set({ sessionExpired: true }); onDone() }}><span className="grow">Expire my session</span></button>
       <button type="button" className="cell" onClick={() => void resetDemoData().then(onDone)}><span className="grow">Reset demo data</span></button>

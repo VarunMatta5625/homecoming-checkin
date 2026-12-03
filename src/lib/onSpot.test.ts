@@ -19,8 +19,8 @@ beforeEach(async () => {
 })
 
 describe('registering a guest on the spot', () => {
-  it('where Security comes first, saves and queues the guest without checking them in', async () => {
-    setCampus({ ...getCampus(), securityStep: true })
+  it('where Verification or Security comes first, saves and queues the guest without checking them in', async () => {
+    setCampus({ ...getCampus(), securityStep: true, verificationStep: true })
     const { party, entry } = await registerOnSpot(input)
     expect(entry).toBeNull()
     expect(await db.parties.get(party.id)).toBeDefined()
@@ -28,7 +28,7 @@ describe('registering a guest on the spot', () => {
     expect((await db.outbox.toArray()).map((o) => o.type)).toEqual(['party'])
   })
   it('elsewhere checks the whole party in at Event check-in', async () => {
-    setCampus({ ...getCampus(), securityStep: false })
+    setCampus({ ...getCampus(), securityStep: false, verificationStep: false })
     const { entry } = await registerOnSpot(input)
     expect(entry).toMatchObject({ checkpoint: 'entry', qty: 3 })
     expect((await db.outbox.orderBy('createdAt').toArray()).map((o) => o.type)).toEqual(['party', 'event'])

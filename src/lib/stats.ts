@@ -1,4 +1,4 @@
-import { addKinds, headsOf, leftOf, NO_ONE, type Kinds, type PartyState } from './state.ts'
+import { addKinds, headsOf, leftOf, NO_ONE, STAGES, type Kinds, type PartyState } from './state.ts'
 import type { Checkpoint, Party } from './types.ts'
 
 /** Stats are computed on the phone from the roster, so they cover only what this phone has heard about. No backend call. */
@@ -85,7 +85,7 @@ export function computeStats(rows: Row[]): Stats {
   const cell = new Map<string, Tally>()
   const decades = new Map<number, number>()
   const parking = { four: { exp: 0, arr: 0 }, two: { exp: 0, arr: 0 } }
-  const kinds = { registered: NO_ONE, stages: { security: NO_ONE, entry: NO_ONE, dinner: NO_ONE } as Record<Checkpoint, Kinds> }
+  const kinds = { registered: NO_ONE, stages: { verification: NO_ONE, security: NO_ONE, entry: NO_ONE, dinner: NO_ONE } as Record<Checkpoint, Kinds> }
 
   for (const { party: p, st } of rows) {
     const exp = st.entitled
@@ -108,7 +108,7 @@ export function computeStats(rows: Row[]): Stats {
       if (st.entered) bin.arr++
     }
     kinds.registered = addKinds(kinds.registered, st.registered)
-    for (const cp of ['security', 'entry', 'dinner'] as const) {
+    for (const cp of STAGES) {
       const s = st.stages[cp]
       kinds.stages[cp] = addKinds(kinds.stages[cp], { alumnus: s.alumnus, spouse: s.spouse, kids: s.kids, parents: s.parents })
     }

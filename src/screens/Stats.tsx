@@ -8,6 +8,7 @@ import { useCampus } from '../lib/campus.ts'
 import { ago, fmtTime, plural } from '../lib/format.ts'
 import { useNow, useRoster, useSyncStatus } from '../lib/hooks.ts'
 import { headsOf, type Kinds } from '../lib/state.ts'
+import type { Steps } from '../lib/stage.ts'
 import { prefs } from '../lib/prefs.ts'
 import { computeStats, filterOn, filterOptions, matches, NO_FILTER, pct, type Filter, type Row, type Stats } from '../lib/stats.ts'
 import { hasRole } from '../lib/types.ts'
@@ -179,7 +180,7 @@ export function StatsScreen() {
             <Btn kind="secondary" auto onClick={clear}>Clear filters</Btn>
           </Empty>
         ) : tab === 'overview' ? (
-          <OverviewTab s={s} rows={rows} security={campus.securityStep} />
+          <OverviewTab s={s} rows={rows} steps={campus} />
         ) : tab === 'dinner' ? (
           <DinnerTab rows={rows} />
         ) : (
@@ -221,7 +222,7 @@ export function StatsScreen() {
   )
 }
 
-function OverviewTab({ s, rows, security }: { s: Stats; rows: Row[]; security: boolean }) {
+function OverviewTab({ s, rows, steps }: { s: Stats; rows: Row[]; steps: Steps }) {
   const kindSegs = (k: Kinds): SegData[] => [
     { n: k.alumnus, cls: 'q5', label: 'Alumni' },
     { n: k.spouse, cls: 'q3', label: 'Spouses' },
@@ -237,7 +238,7 @@ function OverviewTab({ s, rows, security }: { s: Stats; rows: Row[]; security: b
         {s.arrived === 0 && <span className="t-sub muted">No one has arrived yet.</span>}
         {s.arrived + s.notArrived > s.expected && <span className="t-cap muted">{plural(s.arrived + s.notArrived - s.expected, 'person', 'people')} came above the registered list, so arrived and not arrived add up to {s.arrived + s.notArrived}, not {s.expected}.</span>}
       </Card>
-      <Lanes rows={rows} security={security} />
+      <Lanes rows={rows} steps={steps} />
       <Plan rows={rows} />
       <Card title="Who has arrived" sub="people">
         <div className="st-split">

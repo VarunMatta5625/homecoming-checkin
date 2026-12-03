@@ -10,6 +10,8 @@ export interface Campus {
   venue: string | null
   /** BLR: Security comes before Event check-in. Elsewhere Event check-in is the first stage. */
   securityStep: boolean
+  /** BLR: Verification comes before Security. Only ever on together with securityStep. */
+  verificationStep: boolean
   minBatchYear: number
   maxBatchYear: number
   schools: string[]
@@ -25,6 +27,7 @@ export const DEFAULT_CAMPUS: Campus = {
   eventDate: null,
   venue: null,
   securityStep: false,
+  verificationStep: false,
   minBatchYear: MIN_BATCH_YEAR,
   maxBatchYear: MAX_BATCH_YEAR,
   schools: SCHOOLS,
@@ -50,6 +53,7 @@ export function setCampus(raw: Partial<Campus> | null | undefined) {
       eventDate: raw.eventDate ?? null,
       venue: raw.venue ?? null,
       securityStep: raw.securityStep === true,
+      verificationStep: raw.verificationStep === true,
       minBatchYear: Number.isInteger(min) && min > 1900 ? min : d.minBatchYear,
       maxBatchYear: Number.isInteger(max) && max >= min ? max : d.maxBatchYear,
       schools,

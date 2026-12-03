@@ -1,3 +1,4 @@
+import { stagesOf, type Steps } from './stage.ts'
 import { headsOf, leftOf, type Kinds } from './state.ts'
 import type { Row } from './stats.ts'
 
@@ -17,7 +18,7 @@ export interface Person {
   n: number
 }
 export interface Lane {
-  key: 'notYet' | 'atDoor' | 'inEvent' | 'atDinner'
+  key: 'notYet' | 'verified' | 'atDoor' | 'inEvent' | 'atDinner'
   label: string
   /** People in this lane. */
   n: number
@@ -27,16 +28,17 @@ export interface Lane {
 
 const byBig = (a: Person, b: Person) => b.n - a.n || a.name.localeCompare(b.name)
 
-/** Where everyone is between the door and dinner. security: this campus has a Security step before Event check-in. */
-export function lanes(rows: Row[], security: boolean): Lane[] {
+/** Where everyone is between the door and dinner, with a lane after each optional stage this campus runs. */
+export function lanes(rows: Row[], steps: Steps): Lane[] {
   const make = (key: Lane['key'], label: string): Lane => ({ key, label, n: 0, who: [] })
-  const out = { notYet: make('notYet', 'Not arrived yet'), atDoor: make('atDoor', 'Cleared Security, not in'), inEvent: make('inEvent', 'In the event'), atDinner: make('atDinner', 'At dinner') }
+  const out = { notYet: make('notYet', 'Not arrived yet'), verified: make('verified', 'Verified, not through Security'), atDoor: make('atDoor', 'Cleared Security, not in'), inEvent: make('inEvent', 'In the event'), atDinner: make('atDinner', 'At dinner') }
   for (const { party, st } of rows) {
-    const sec = st.stages.security.heads, ent = st.stages.entry.heads, din = st.stages.dinner.heads
-    const first = security ? st.stages.security : st.stages.entry
+    const ver = st.stages.verification.heads, sec = st.stages.security.heads, ent = st.stages.entry.heads, din = st.stages.dinner.heads
+    const first = st.stages[stagesOf(steps)[0]!]
     const split: [Lane, number][] = [
       [out.notYet, short(st.registered, first)],
-      [out.atDoor, security ? Math.max(0, sec - ent) : 0],
+      [out.verified, steps.verificationStep ? Math.max(0, ver - sec) : 0],
+      [out.atDoor, steps.securityStep ? Math.max(0, sec - ent) : 0],
       [out.inEvent, Math.max(0, ent - din)],
       [out.atDinner, din],
     ]
@@ -46,7 +48,7 @@ export function lanes(rows: Row[], security: boolean): Lane[] {
       lane.who.push({ id: party.id, name: party.leadName, n })
     }
   }
-  const all = [out.notYet, ...(security ? [out.atDoor] : []), out.inEvent, out.atDinner]
+  const all = [out.notYet, ...(steps.verificationStep ? [out.verified] : []), ...(steps.securityStep ? [out.atDoor] : []), out.inEvent, out.atDinner]
   for (const l of all) l.who.sort(byBig)
   return all
 }

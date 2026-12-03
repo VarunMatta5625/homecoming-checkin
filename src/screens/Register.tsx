@@ -8,6 +8,7 @@ import { WhatsAppPass } from '../components/WhatsAppPass.tsx'
 import { getCampus, useCampus } from '../lib/campus.ts'
 import { useRegistration } from '../lib/counters.ts'
 import { MAX_PARENTS, REGISTER_MAX_KIDS } from '../lib/config.ts'
+import { STAGE_LABEL, stagesOf } from '../lib/stage.ts'
 import { findPossibleDuplicate, registerOnSpot } from '../lib/actions.ts'
 import { firstName, fmtTime, mobileDigits, partyDesc } from '../lib/format.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
@@ -267,7 +268,7 @@ function PassView({ party, mobile, at, offline, onAgain }: { party: Party; mobil
         <button type="button" className="navbtn" onClick={onAgain}>Done</button>
       </div>
       <div className="stack center" style={{ alignItems: 'center', padding: '0 24px', gap: 8 }}>
-        {at === null ? <Chip kind="warn" icon="alert">Registered · Security check still to do</Chip> : <Chip kind="ok" icon="check-circle">Checked in · {fmtTime(at)}</Chip>}
+        {at === null ? <Chip kind="warn" icon="alert">Registered · {STAGE_LABEL[stagesOf(getCampus())[0]!]} still to do</Chip> : <Chip kind="ok" icon="check-circle">Checked in · {fmtTime(at)}</Chip>}
         <h1 className="t-title" style={{ margin: '6px 0 0', fontSize: 26, lineHeight: '32px', fontWeight: 700 }}>Welcome back to campus, {firstName(party.leadName)}!</h1>
         <p className="t-sub muted" style={{ margin: 0 }}>Batch of {party.batchYear} · {party.course}</p>
       </div>
