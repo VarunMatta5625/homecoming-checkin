@@ -83,7 +83,7 @@ do $$ begin
   delete from review_resolutions;
   delete from party_contacts where party_id in (select id from parties where source = 'onspot');
   delete from parties where source = 'onspot';
-  delete from security_scans;   -- needs migration 28
+  if to_regclass('public.security_scans') is not null then delete from security_scans; end if;   -- migration 28
   delete from device_status;
 end $$;
 ```
