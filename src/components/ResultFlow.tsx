@@ -61,6 +61,8 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   const [reason, setReason] = useState<string | null>(null)
   /** Event check-in just saved: the optional notes step is showing. */
   const [collect, setCollect] = useState<{ heads: number } | null>(null)
+  /** This sheet saved a check-in itself, so "Everyone is in" is its own result and not a pass scanned again. */
+  const [savedHere, setSavedHere] = useState(false)
   const now = useNow(1000)
   const isAdmin = hasRole(session, 'admin')
 
@@ -72,10 +74,12 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   else if (flow.kind === 'notfound' || view === null) kind = 'notfound'
   else if (view) kind = mode
 
+  const again = kind === 'done' && !savedHere
+
   useEffect(() => {
-    if (kind === 'ready' || kind === 'done') vibrate('ok')
-    else if (kind === 'blocked' || kind === 'unrec') vibrate('warn')
-  }, [kind])
+    if (again || kind === 'blocked' || kind === 'unrec') vibrate('warn')
+    else if (kind === 'ready' || kind === 'done') vibrate('ok')
+  }, [kind, again])
 
   if (!kind) return null
   const party = view?.party
@@ -91,6 +95,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   const doCheckIn = async () => {
     if (!party || !a || busy || !heads || (needReason && !reason)) return
     setBusy(true)
+    setSavedHere(true)
     setError(null)
     try {
       const event = await checkIn(party.id, who, flow.kind === 'guest' ? flow.method : 'search', stage, needReason ? reason ?? undefined : undefined)
@@ -99,6 +104,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
       if (stage === 'entry') setCollect({ heads })
       else onClose()
     } catch (e) {
+      setSavedHere(false)
       setError(e instanceof Error ? e.message : 'Couldn’t save')
     } finally {
       setBusy(false)
@@ -162,7 +168,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
 
       {!collect && kind === 'done' && party && a && (
         <>
-          <ResultHead kind="ok" icon="check-circle" label="Everyone is in" />
+          <ResultHead kind={again ? 'alarm' : 'ok'} icon="check-circle" label="Everyone is in" />
           {guest}
           {last && <span className="t-sub muted px5">{fmtTime(last.clientAt)} · {ago(last.clientAt, now)} · {counterLabel(last.counter)} · {last.actorId === session?.actorId ? 'You' : last.actorName}</span>}
           {!a.before && <span className="t-sub muted px5">In: {describeAll(a.counted)}</span>}

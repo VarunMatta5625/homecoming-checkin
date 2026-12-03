@@ -285,7 +285,7 @@ export function Toast({ title, sub, undo, onUndo, lift }: { title: string; sub: 
   )
 }
 
-export function ResultHead({ kind, icon, label, sub }: { kind: 'ok' | 'warn' | 'bad' | 'deep' | 'neutral'; icon: IconName; label: string; sub?: string }) {
+export function ResultHead({ kind, icon, label, sub }: { kind: 'ok' | 'warn' | 'alarm' | 'bad' | 'deep' | 'neutral'; icon: IconName; label: string; sub?: string }) {
   return (
     <div className={'rhead ' + kind}>
       <div className="ricon">

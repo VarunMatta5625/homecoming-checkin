@@ -116,6 +116,8 @@
 .rhead{display:flex;align-items:center;gap:14px;padding:16px 20px;border-radius:14px;margin:0 16px}
 .rhead.ok{background:var(--ok-bg);color:var(--ok-text)}
 .rhead.warn{background:var(--warn-bg);color:var(--warn-text)}
+.rhead.alarm{background:var(--alert);color:var(--on-alert)}
+.rhead.alarm .ricon{background:#fff}
 .rhead.bad{background:var(--bad-bg);color:var(--bad-text)}
 .rhead.deep{background:var(--deep-bg);color:var(--deep-text)}
 .rhead.neutral{background:var(--fill);color:var(--text)}
