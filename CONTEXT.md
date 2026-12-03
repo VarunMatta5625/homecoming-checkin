@@ -60,6 +60,7 @@ Android phone over adb: `adb -s <ip:port> reverse tcp:5173 tcp:5173`, then open 
 - Stages in order: Security (BLR only, `campus.securityStep`), Event check-in (counter kind `gate`, stage `entry`), Dinner. Dinner is a check-in into the dinner arena; nothing is served.
 - Who came is recorded by kind: alumnus (exactly 1), spouse (count), kids (count). Every stage records its own.
 - A stage can count, per kind, at most what the stage before counted; the first stage is capped by the registered party. Any stage may take people in parts and later, and fewer than the stage before.
+- On-spot registration checks the party in at Event check-in. At a campus with Security (BLR) it records no check-in; Security is done separately.
 - Only an admin can raise the registered party (`admin_raise_party`, reason required, audited), at the first stage.
 - An undo is refused while the next stage still counts those people. A volunteer can undo only their own scan from the same phone within 60 s (the server allows 120 s); staff and admins can undo any.
 - The phone checks all of this against its local copy before writing; the server re-checks every scan in `push_batch` with the same rules. A scan the server refuses stays in the list with the reason and stops counting on the phone.

@@ -40,7 +40,7 @@ async function commitWith(prepare: () => Promise<ScanEvent[]>, party?: { party: 
   let events: ScanEvent[] = []
   await db.transaction('rw', db.parties, db.events, db.outbox, async () => {
     events = await prepare()
-    if (!events.length) return
+    if (!events.length && !party) return
     if (party) {
       await db.parties.add(party.party)
       await db.outbox.add({ id: party.party.id, type: 'party', payload: party, attempts: 0, createdAt: nextStamp() })
@@ -48,7 +48,7 @@ async function commitWith(prepare: () => Promise<ScanEvent[]>, party?: { party: 
     await db.events.bulkAdd(events)
     await db.outbox.bulkAdd(events.map((e) => ({ id: e.id, type: 'event' as const, payload: e, attempts: 0, createdAt: nextStamp() })))
   })
-  if (events.length && net.get().online) kickSync()
+  if ((events.length || party) && net.get().online) kickSync()
   return events
 }
 
@@ -191,9 +191,10 @@ export async function registerOnSpot(input: RegisterInput) {
     deletedAt: null,
   }
   const contact: PartyContact = { mobile: '+91' + mobile, email: input.email.trim() || null }
-  // Registered on the spot: they are at the first stage of this campus, with everyone on the form (Security at BLR, Event check-in elsewhere).
-  const entry = passOf(party.id, getCampus().securityStep ? 'security' : 'entry', registeredKinds(party), 'search')
-  await commit([entry], { party, contact })
+  // Registered on the spot at the first stage. Where that is Event check-in, everyone on the form is checked in with it.
+  // Where it is Security, registering records no check-in: Security checks them in as its own step.
+  const entry = getCampus().securityStep ? null : passOf(party.id, 'entry', registeredKinds(party), 'search')
+  await commit(entry ? [entry] : [], { party, contact })
   return { party, entry }
 }
 
