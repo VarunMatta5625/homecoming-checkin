@@ -32,7 +32,8 @@ Database for the check-in app: schema, row-level security and the RPCs the app c
 | `migrations/20261122000024_spouse_at_door.sql` | A spouse can be added at the door: at a campus's first stage one spouse may be counted above the guest list, like kids and parents (everyone but an admin gives a reason). Replaces one function, safe at any time; apply it before the app that shows the spouse stepper to a guest with no spouse |
 | `migrations/20261122000025_add_to_party_parents.sql` | "Add to party" can add parents as well as spouses and kids. `admin_raise_party` is replaced (it now takes spouses, parents and kids), and `parties.parents` may go up to 10 (the guest list and on-spot form still hold 0 to 2). Apply it just before the app update: the old Add to party sheet gets an error until the app is updated |
 | `migrations/20261122000026_guest_details.sql` | Notes about a guest, collected at Event check-in: location, organisation, designation and a note, all optional. New table `party_details` (no direct access), a new `push_batch` item type `details` so it works offline, `get_party_details` for admins, and the pass list export gains four columns. A save only overwrites the fields it fills in. Replaces `push_batch` and `admin_export_passes`; safe at any time, apply it before the app that shows the details step |
-| `probe_campus.sql` | Read-only. Run it in a campus project's SQL editor to see which migrations (14 to 26) are applied, plus guest, scan and staff counts. Changes nothing |
+| `migrations/20261122000028_security_scans.sql` | Three camera scans at Security, from any phones, check in everyone on the pass. New table `security_scans` (no direct access) and a new `push_batch` item type `seen`. Replaces `push_batch`; safe at any time, apply it before the app that sends scans. Only Bengaluru uses it. Does not depend on 27 |
+| `probe_campus.sql` | Read-only. Run it in a campus project's SQL editor to see which migrations (14 to 28) are applied, plus guest, scan and staff counts. Changes nothing |
 | `seed_admin.sql` | Your first admin (edit the email first) |
 | `seed_dev.sql` | Fake test accounts and 120 fake parties. Testing only |
 | `test/` | Docker harness that applies everything to a throwaway Postgres and runs the acceptance checks (over 270) |
@@ -82,6 +83,7 @@ do $$ begin
   delete from review_resolutions;
   delete from party_contacts where party_id in (select id from parties where source = 'onspot');
   delete from parties where source = 'onspot';
+  delete from security_scans;   -- needs migration 28
   delete from device_status;
 end $$;
 ```

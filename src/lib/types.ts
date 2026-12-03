@@ -64,8 +64,8 @@ export interface ScanEvent {
 
 export interface OutboxItem {
   id: string
-  type: 'party' | 'event' | 'details'
-  /** type 'party': { party, contact }; type 'event': a ScanEvent; type 'details': { partyId } and the GuestDetails fields */
+  type: 'party' | 'event' | 'details' | 'seen'
+  /** type 'party': { party, contact }; type 'event': a ScanEvent; type 'details': { partyId } and the GuestDetails fields; type 'seen': a camera scan at Security, { partyId } and which phone */
   payload: unknown
   attempts: number
   createdAt: number

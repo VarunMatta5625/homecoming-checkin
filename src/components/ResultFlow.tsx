@@ -4,20 +4,20 @@ import { REASONS_RAISE, UNDO_WINDOW_S } from '../lib/config.ts'
 import { useCampus } from '../lib/campus.ts'
 import { counterLabel, useRegistration, useStage } from '../lib/counters.ts'
 import { ago, firstName, fmtTime, vibrate } from '../lib/format.ts'
-import { checkIn, SCANS_TO_CHECK_IN, type SecurityScan, shortName } from '../lib/actions.ts'
-import { usePartyView, useNow } from '../lib/hooks.ts'
+import { checkIn, shortName } from '../lib/actions.ts'
+import { usePartyView, useNow, useSyncStatus } from '../lib/hooks.ts'
 import { leaveLayers } from '../lib/layers.ts'
 import { prefs } from '../lib/prefs.ts'
 import { aboveList, allowance, type Allowance, checkInView, describeAll, describeKinds, doorLimitOf, STAGE_LABEL } from '../lib/stage.ts'
 import { headsOf, liveEvents, NO_ONE, type Kinds } from '../lib/state.ts'
-import { checkOnline } from '../lib/sync.ts'
+import { checkOnline, syncWhileOpen } from '../lib/sync.ts'
 import { ui } from '../lib/ui.ts'
 import { hasRole, type Method, type Party } from '../lib/types.ts'
 import { AddToPartySheet } from './AddToPartySheet.tsx'
 import { DetailsStep } from './DetailsStep.tsx'
 import { Btn, Group, RadioList, ResultHead, Sheet, Stepper, Switch } from './ui.tsx'
 
-export type Flow = { kind: 'guest'; partyId: string; method: Method; scan?: SecurityScan } | { kind: 'unrec' } | { kind: 'notfound'; code?: string }
+export type Flow = { kind: 'guest'; partyId: string; method: Method; scan?: string } | { kind: 'unrec' } | { kind: 'notfound'; code?: string }
 
 /**
  * One line of "who is checking in". Always shown, so a guest with no kids reads "Kids 0". A switch when at most one can
@@ -62,8 +62,10 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   /** Event check-in just saved: the optional notes step is showing. */
   const [collect, setCollect] = useState<{ heads: number } | null>(null)
   /** This sheet saved a check-in itself, so "Everyone is in" is its own result and not a pass scanned again. */
-  const [savedHere, setSavedHere] = useState(flow.kind === 'guest' && !!flow.scan?.event)
+  const [savedHere, setSavedHere] = useState(false)
+  /** The Security scan this sheet reported. If it was the third, the server's check-in has the same id. */
   const scan = flow.kind === 'guest' ? flow.scan : undefined
+  const { online } = useSyncStatus()
   const now = useNow(1000)
   const isAdmin = hasRole(session, 'admin')
 
@@ -75,7 +77,14 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   else if (flow.kind === 'notfound' || view === null) kind = 'notfound'
   else if (view) kind = mode
 
-  const again = kind === 'done' && !savedHere
+  const byScan = view?.events.find((e) => e.id === scan)
+  const again = kind === 'done' && !savedHere && !byScan
+
+  // The server's answer to a scan arrives like any other phone's work: look for it while the sheet is open.
+  useEffect(() => (scan ? syncWhileOpen(1500) : undefined), [scan])
+  useEffect(() => {
+    if (byScan && view) ui.set({ last: { eventId: byScan.id, partyId: byScan.partyId, title: 'Checked in ' + byScan.qty + ' · ' + shortName(view.party.leadName), sub: STAGE_LABEL.security, until: byScan.clientAt + UNDO_WINDOW_S * 1000 } })
+  }, [byScan?.id])
 
   useEffect(() => {
     if (again || kind === 'blocked' || kind === 'unrec') vibrate('warn')
@@ -157,7 +166,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
               <RadioList label="Reason" options={REASONS_RAISE} value={reason} onChange={setReason} />
             </Group>
           )}
-          {scan && !scan.event && headsOf(a.counted) === 0 && <span className="t-sub muted px5">Scan {scan.count} of {SCANS_TO_CHECK_IN}. The 3rd scan checks in everyone.</span>}
+          {scan && headsOf(a.counted) === 0 && <span className="t-sub muted px5">{online ? 'Not checked in yet. The 3rd scan, from any phone, checks in everyone.' : 'No signal: this scan counts only after this phone syncs. Use Check in.'}</span>}
           {headsOf(a.counted) > 0 && <span className="t-sub muted px5">Already in: {describeKinds(a.counted)}</span>}
           {waiting}
           {error && <div className="err-msg"><span>{error}</span></div>}
@@ -172,7 +181,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
         <>
           <ResultHead kind={again ? 'alarm' : 'ok'} icon="check-circle" label="Everyone is in" />
           {guest}
-          {scan?.event && <span className="t-sub muted px5">Checked in on the 3rd scan.</span>}
+          {byScan && <span className="t-sub muted px5">Checked in on the 3rd scan.</span>}
           {last && <span className="t-sub muted px5">{fmtTime(last.clientAt)} · {ago(last.clientAt, now)} · {counterLabel(last.counter)} · {last.actorId === session?.actorId ? 'You' : last.actorName}</span>}
           {!a.before && <span className="t-sub muted px5">In: {describeAll(a.counted)}</span>}
           {waiting}

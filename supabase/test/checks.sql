@@ -1265,3 +1265,52 @@ begin
   perform _back();
   raise notice 'MIGRATION 26 CHECKS PASSED';
 end $t$;
+
+-- Migration 28: three camera scans at Security, from any phones, check the guest in.
+do $t$
+declare r jsonb; v jsonb; pid uuid := '00000000-0000-0000-0000-0000000000f5'; d1 uuid := gen_random_uuid(); d2 uuid := gen_random_uuid(); d3 uuid := gen_random_uuid();
+  third uuid := gen_random_uuid(); seen jsonb;
+begin
+  update event_settings set security_step = true, campus_code = 'BLR', campus_name = 'Bengaluru';
+  insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children, parents) values (pid, 'GH26-M28A', 'tok-m28a', 'Thrice Seen', 2004, 'yes', 2, 1);
+  seen := jsonb_build_object('partyId', pid, 'counter', 'SEC-1', 'clientAt', (extract(epoch from now()) * 1000)::bigint);
+
+  perform _as('volunteer1@homecoming.test');
+  perform _ok(_try('select * from security_scans') like 'permission denied%', 'nobody can read security_scans directly');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'seen', 'payload', seen || jsonb_build_object('deviceId', d1))));
+  perform _ok(r->0->>'status' = 'accepted' and not exists (select 1 from scan_events where party_id = pid), 'the first scan checks nobody in');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'seen', 'payload', seen || jsonb_build_object('deviceId', d2))));
+  perform _ok(not exists (select 1 from scan_events where party_id = pid), 'nor does the second, from another phone');
+  perform _back();
+  perform _as('volunteer2@homecoming.test');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', third, 'type', 'seen', 'payload', seen || jsonb_build_object('deviceId', d3))));
+  perform _ok(r->0->>'status' = 'accepted', 'the third scan is accepted');
+  perform _ok((select count(*) from scan_events where party_id = pid) = 1 and exists (select 1 from scan_events where id = third and checkpoint = 'security' and method = 'qr' and qty = 5 and device_id = d3),
+    'the third checks in everyone registered, once, under its id and phone');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', third, 'type', 'seen', 'payload', seen || jsonb_build_object('deviceId', d3))));
+  perform _ok(r->0->>'status' = 'duplicate', 'a replayed scan is a duplicate');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'seen', 'payload', seen || jsonb_build_object('deviceId', d1))));
+  perform _ok(r->0->>'status' = 'accepted' and (select count(*) from scan_events where party_id = pid) = 1, 'a scan of a guest already in changes nothing');
+
+  v := jsonb_build_object('id', gen_random_uuid(), 'partyId', pid, 'checkpoint', 'security', 'action', 'void', 'voidsEventId', third, 'method', 'search', 'reason', 'Wrong guest',
+    'deviceId', d3, 'counter', 'SEC-1', 'clientAt', (extract(epoch from now()) * 1000)::bigint);
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', v->>'id', 'type', 'event', 'payload', v)));
+  perform _ok(r->0->>'status' = 'accepted', 'the third scanner can undo the check-in');
+  r := push_batch(jsonb_build_array(
+    jsonb_build_object('id', gen_random_uuid(), 'type', 'seen', 'payload', seen || jsonb_build_object('deviceId', d1)),
+    jsonb_build_object('id', gen_random_uuid(), 'type', 'seen', 'payload', seen || jsonb_build_object('deviceId', d1))));
+  perform _ok((select count(*) from scan_events where party_id = pid and action = 'pass') = 1, 'after an undo the count starts again: two scans are not enough');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'seen', 'payload', seen || jsonb_build_object('deviceId', d1))));
+  perform _ok((select count(*) from scan_events where party_id = pid and action = 'pass') = 2, 'the third scan after the undo checks in again');
+  perform _back();
+
+  perform _as('staff@homecoming.test');
+  perform _ok(_try(format('select push_batch(%L::jsonb)', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'seen', 'payload', seen || jsonb_build_object('deviceId', d1)))::text)) like '%Staff can only view Stats%', 'a staff account cannot send scans');
+  perform _back();
+  update event_settings set security_step = false, campus_code = 'VSKP', campus_name = 'Visakhapatnam';
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'type', 'seen', 'payload', seen || jsonb_build_object('deviceId', d1))));
+  perform _ok(r->0->>'status' = 'rejected' and r->0->>'reason' like 'This campus has no security stage%', 'a campus without Security refuses scans');
+  perform _back();
+  raise notice 'MIGRATION 28 CHECKS PASSED';
+end $t$;

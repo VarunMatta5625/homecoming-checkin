@@ -38,9 +38,11 @@ export async function flush() {
         net.set({ online: false })
         break
       }
+      // A refused scan count is dropped: there is no row to show it on, and the guest can still be checked in by hand.
+      const seen = new Set(items.filter((i) => i.type === 'seen').map((i) => i.id))
       await db.transaction('rw', db.outbox, db.events, async () => {
         for (const r of results) {
-          if (r.status === 'rejected') {
+          if (r.status === 'rejected' && !seen.has(r.id)) {
             await db.outbox.update(r.id, { lastError: r.reason })
             await db.events.update(r.id, { refused: r.reason }) // stops counting on this phone; no-op for a guest row
           } else {

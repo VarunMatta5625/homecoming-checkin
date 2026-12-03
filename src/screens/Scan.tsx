@@ -6,15 +6,14 @@ import { ActionToast } from '../components/ActionToast.tsx'
 import { Banners } from '../components/layout.tsx'
 import { ResultFlow, type Flow } from '../components/ResultFlow.tsx'
 import { Banner, Btn, Icon, Sheet, SyncPill } from '../components/ui.tsx'
-import { DEMO, UNDO_WINDOW_S } from '../lib/config.ts'
+import { DEMO } from '../lib/config.ts'
 import { counterLabel } from '../lib/counters.ts'
 import { db } from '../lib/db.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
 import { plural } from '../lib/format.ts'
 import { getCampus, useCampus } from '../lib/campus.ts'
 import { normalizeCode, parseQr, qrPayload } from '../lib/ids.ts'
-import { scanAtSecurity, shortName } from '../lib/actions.ts'
-import { STAGE_LABEL } from '../lib/stage.ts'
+import { scanAtSecurity } from '../lib/actions.ts'
 import { leaveLayers } from '../lib/layers.ts'
 import { prefs } from '../lib/prefs.ts'
 import { ui } from '../lib/ui.ts'
@@ -60,9 +59,8 @@ export function ScanScreen() {
     if (!token) return setFlow({ kind: 'unrec' })
     const party = await db.parties.where('qrToken').equals(token).first()
     if (!party || party.deletedAt) return setFlow({ kind: 'notfound' })
-    // A scan that cannot be saved still opens the guest, where checking in shows why.
+    // A scan that cannot be counted still opens the guest, where checking in shows why.
     const scan = (await scanAtSecurity(party.id).catch(() => null)) ?? undefined
-    if (scan?.event) ui.set({ last: { eventId: scan.event.id, partyId: party.id, title: 'Checked in ' + scan.event.qty + ' · ' + shortName(party.leadName), sub: STAGE_LABEL.security, until: scan.event.clientAt + UNDO_WINDOW_S * 1000 } })
     setFlow({ kind: 'guest', partyId: party.id, method: 'qr', scan })
   }, [])
 

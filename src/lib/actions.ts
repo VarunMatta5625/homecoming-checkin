@@ -58,33 +58,20 @@ const passOf = (partyId: string, checkpoint: Checkpoint, who: Kinds, method: Met
   build({ partyId, checkpoint, action: 'pass', qty: headsOf(who), alumnus: who.alumnus, spouse: who.spouse, kids: who.kids, parents: who.parents, method, ...(reason ? { reason } : {}) })
 
 /**
- * Camera scans of each guest at Security while nobody on the pass is in. Kept on this phone only, until the app restarts.
- * Any check-in at Security forgets the guest's count.
+ * Report one camera scan, at Security, of a pass with nobody in. It goes through the outbox like a scan. The server counts
+ * these from every phone and checks the whole party in on the third; that check-in has the id returned here.
+ * Null when there is nothing to count: another stage, or someone on the pass is already in.
  */
-const securityScans = new Map<string, number>()
-export const SCANS_TO_CHECK_IN = 3
-
-export interface SecurityScan {
-  count: number
-  /** The check-in the last of the scans saved. */
-  event: ScanEvent | null
-}
-
-/**
- * Count one camera scan of a pass. The third one checks in everyone registered on it at Security.
- * Null when scans do not count: another stage, or someone on the pass is already in.
- */
-export async function scanAtSecurity(partyId: string): Promise<SecurityScan | null> {
+export async function scanAtSecurity(partyId: string): Promise<string | null> {
   const { session, counter } = prefs.get()
-  if (!getCampus().securityStep || stageOfCounter(counter) !== 'security') return null
+  if (!getCampus().securityStep || stageOfCounter(counter) !== 'security' || isViewer(session)) return null
   const party = await db.parties.get(partyId)
   if (!party) return null
-  const state = partyState(party, await db.events.where('partyId').equals(partyId).toArray())
-  if (state.stages.security.heads > 0) return null
-  const count = (securityScans.get(partyId) ?? 0) + 1
-  securityScans.set(partyId, count)
-  if (count < SCANS_TO_CHECK_IN) return { count, event: null }
-  return { count, event: await checkIn(partyId, allowance(state, 'security', true, doorLimitOf(session)).due, 'qr', 'security') }
+  if (partyState(party, await db.events.where('partyId').equals(partyId).toArray()).stages.security.heads > 0) return null
+  const id = newId()
+  await db.outbox.add({ id, type: 'seen', payload: { partyId, ...ctx(), clientAt: Date.now() }, attempts: 0, createdAt: nextStamp() })
+  if (net.get().online) kickSync()
+  return id
 }
 
 /**
@@ -109,7 +96,8 @@ export async function checkIn(partyId: string, who: Kinds | number, method: Meth
     if (above && !hasRole(session, 'admin') && !why) throw new Error('Pick a reason for adding people above the guest list')
     return [passOf(partyId, checkpoint, kinds, method, above ? why : undefined)]
   })
-  if (checkpoint === 'security') securityScans.delete(partyId)
+  // Checking in by hand replaces any scans not sent yet: sent later, a third one would check the same people in first.
+  if (checkpoint === 'security') await db.outbox.filter((i) => i.type === 'seen' && (i.payload as { partyId: string }).partyId === partyId).delete()
   return saved!
 }
 

@@ -19,6 +19,7 @@ select
   position('add a spouse, kids or parents' in pg_get_functiondef('public._push_event(public.staff_users, jsonb)'::regprocedure)) > 0 as m24_done,
   position('p_add_parents' in pg_get_functiondef('public.admin_raise_party(uuid, integer, integer, integer, text)'::regprocedure)) > 0 as m25_done,
   exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'party_details') as m26_done,
+  exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'security_scans') as m28_done,
   (select count(*) from staff_users where active)                            as active_staff,
   (select count(*) from parties)                                             as guests,
   (select count(*) from scan_events)                                         as scans;
