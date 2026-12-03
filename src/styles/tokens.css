@@ -21,6 +21,9 @@
   --warn: #C9850F;
   --warn-text: #9E4204;
   --warn-bg: #FBE2C2;
+  /* Solid amber for a pass scanned again. The same in light and dark, so it is not redefined below. */
+  --alert: #FFB000;
+  --on-alert: #231600;
   --bad: #E5483D;
   --bad-text: #B82312;
   --bad-bg: #F9DCD3;
