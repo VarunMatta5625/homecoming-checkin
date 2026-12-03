@@ -7,7 +7,7 @@ import { kickSync, net, nextStamp } from './sync.ts'
 import type { Method, Parking, Party, PartyContact, ScanEvent, Session, Ynm } from './types.ts'
 import { getCampus } from './campus.ts'
 import { BUILTIN_COUNTERS } from './config.ts'
-import { countersStore } from './counters.ts'
+import { countersStore, stageOfCounter } from './counters.ts'
 import { aboveList, allowance, doorLimitOf, undoBlockedBy, STAGE_LABEL, whyNot } from './stage.ts'
 import { headsOf, liveEvents, partyState, registeredKinds, splitHeads, type Kinds } from './state.ts'
 import type { Checkpoint } from './types.ts'
@@ -58,6 +58,36 @@ const passOf = (partyId: string, checkpoint: Checkpoint, who: Kinds, method: Met
   build({ partyId, checkpoint, action: 'pass', qty: headsOf(who), alumnus: who.alumnus, spouse: who.spouse, kids: who.kids, parents: who.parents, method, ...(reason ? { reason } : {}) })
 
 /**
+ * Camera scans of each guest at Security while nobody on the pass is in. Kept on this phone only, until the app restarts.
+ * Any check-in at Security forgets the guest's count.
+ */
+const securityScans = new Map<string, number>()
+export const SCANS_TO_CHECK_IN = 3
+
+export interface SecurityScan {
+  count: number
+  /** The check-in the last of the scans saved. */
+  event: ScanEvent | null
+}
+
+/**
+ * Count one camera scan of a pass. The third one checks in everyone registered on it at Security.
+ * Null when scans do not count: another stage, or someone on the pass is already in.
+ */
+export async function scanAtSecurity(partyId: string): Promise<SecurityScan | null> {
+  const { session, counter } = prefs.get()
+  if (!getCampus().securityStep || stageOfCounter(counter) !== 'security') return null
+  const party = await db.parties.get(partyId)
+  if (!party) return null
+  const state = partyState(party, await db.events.where('partyId').equals(partyId).toArray())
+  if (state.stages.security.heads > 0) return null
+  const count = (securityScans.get(partyId) ?? 0) + 1
+  securityScans.set(partyId, count)
+  if (count < SCANS_TO_CHECK_IN) return { count, event: null }
+  return { count, event: await checkIn(partyId, allowance(state, 'security', true, doorLimitOf(session)).due, 'qr', 'security') }
+}
+
+/**
  * Check some or all of a party in at one stage. A bare head count is split alumnus first, then spouse, then kids.
  * The phone checks the stage caps against its own copy before it saves; the server checks again when the scan arrives.
  * At a campus's first stage a spouse, kids and parents can be added above the guest list (up to the person's limit). Everyone but an
@@ -79,6 +109,7 @@ export async function checkIn(partyId: string, who: Kinds | number, method: Meth
     if (above && !hasRole(session, 'admin') && !why) throw new Error('Pick a reason for adding people above the guest list')
     return [passOf(partyId, checkpoint, kinds, method, above ? why : undefined)]
   })
+  if (checkpoint === 'security') securityScans.delete(partyId)
   return saved!
 }
 
