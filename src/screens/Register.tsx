@@ -56,7 +56,7 @@ export function RegisterScreen() {
   const [discard, setDiscard] = useState(false)
   const [busy, setBusy] = useState(false)
   /** The full mobile stays in memory only, for the WhatsApp button on this one screen. */
-  const [pass, setPass] = useState<{ party: Party; mobile: string; at: number; offline: boolean } | null>(null)
+  const [pass, setPass] = useState<{ party: Party; mobile: string; at: number | null; offline: boolean } | null>(null)
   const status = useSyncStatus()
   const navigate = useNavigate()
   const { allowed } = useRegistration()
@@ -88,7 +88,7 @@ export function RegisterScreen() {
         duplicateOf,
       })
       setDup(null)
-      setPass({ party, mobile: mobileDigits(form.mobile), at: entry.clientAt, offline })
+      setPass({ party, mobile: mobileDigits(form.mobile), at: entry?.clientAt ?? null, offline })
     } finally {
       setBusy(false)
     }
@@ -239,7 +239,7 @@ function YearSheet({ years, current, onPick, onClose }: { years: number[]; curre
   )
 }
 
-function PassView({ party, mobile, at, offline, onAgain }: { party: Party; mobile: string; at: number; offline: boolean; onAgain: () => void }) {
+function PassView({ party, mobile, at, offline, onAgain }: { party: Party; mobile: string; at: number | null; offline: boolean; onAgain: () => void }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
@@ -267,7 +267,7 @@ function PassView({ party, mobile, at, offline, onAgain }: { party: Party; mobil
         <button type="button" className="navbtn" onClick={onAgain}>Done</button>
       </div>
       <div className="stack center" style={{ alignItems: 'center', padding: '0 24px', gap: 8 }}>
-        <Chip kind="ok" icon="check-circle">Checked in · {fmtTime(at)}</Chip>
+        {at === null ? <Chip kind="warn" icon="alert">Registered · Security check still to do</Chip> : <Chip kind="ok" icon="check-circle">Checked in · {fmtTime(at)}</Chip>}
         <h1 className="t-title" style={{ margin: '6px 0 0', fontSize: 26, lineHeight: '32px', fontWeight: 700 }}>Welcome back to campus, {firstName(party.leadName)}!</h1>
         <p className="t-sub muted" style={{ margin: 0 }}>Batch of {party.batchYear} · {party.course}</p>
       </div>
