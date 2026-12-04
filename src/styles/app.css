@@ -116,3 +116,6 @@ button.rrow:active,button.cell:active{background:var(--fill2)}
 .search input::-webkit-search-cancel-button{-webkit-appearance:none}
 .cell:has(input):focus-within{background:var(--fill2)}
 .cell .val{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Search: the title, with the registrations / alumni switch at the right under the sync pill. */
+.search-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-right:16px}
+.search-mode{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--text2);flex:none}

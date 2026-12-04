@@ -20,6 +20,7 @@ select
   position('p_add_parents' in pg_get_functiondef('public.admin_raise_party(uuid, integer, integer, integer, text)'::regprocedure)) > 0 as m25_done,
   exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'party_details') as m26_done,
   exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'event_settings' and column_name = 'verification_step') as m29_done,
+  exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'get_alumni') as m30_done,
   (select count(*) from staff_users where active)                            as active_staff,
   (select count(*) from parties)                                             as guests,
   (select count(*) from scan_events)                                         as scans;

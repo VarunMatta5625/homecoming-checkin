@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import { prefs } from './prefs.ts'
 import { ui } from './ui.ts'
-import type { OutboxItem, Party, ScanEvent } from './types.ts'
+import type { AlumniRow, OutboxItem, Party, ScanEvent } from './types.ts'
 
 /**
  * Local database layout. Never edit a version that has shipped: add a new `this.version(n + 1)` with the full new
@@ -30,10 +30,25 @@ class AppDB extends Dexie {
 
 export const db = new AppDB()
 
+/**
+ * The downloaded alumni directory: a separate database, so changing it can never touch unsent scans. Two records, written
+ * together: 'meta' is small and read at every sync check; 'list' is megabytes and read only when someone opens the list.
+ */
+export type AlumniCache = { key: 'meta'; campus: string; at: number } | { key: 'list'; rows: AlumniRow[] }
+class AlumniDB extends Dexie {
+  list!: Table<AlumniCache, string>
+  constructor() {
+    super('gh26-alumni')
+    this.version(1).stores({ list: 'key' })
+  }
+}
+export const alumniDb = new AlumniDB()
+
 export async function clearLocalData() {
   await db.transaction('rw', db.parties, db.events, db.outbox, async () => {
     await Promise.all([db.parties.clear(), db.events.clear(), db.outbox.clear()])
   })
+  await alumniDb.list.clear()
 }
 
 let wiping: Promise<boolean> | null = null

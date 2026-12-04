@@ -6,11 +6,13 @@ import { prefs } from '../lib/prefs.ts'
 import { groupByParty, liveEvents, partyState } from '../lib/state.ts'
 import type { Counter } from '../lib/config.ts'
 import type { SavedDetails } from '../lib/details.ts'
-import type { OutboxItem, PushResult, ScanEvent, Session } from '../lib/types.ts'
-import { demoSnapshot } from './demo.ts'
+import type { AlumniRow, OutboxItem, PushResult, ScanEvent, Session } from '../lib/types.ts'
+import { demoAlumni, demoSnapshot } from './demo.ts'
 import type { AdminUser, AuditEntry, AuditPage, Backend, DeviceRow, FlushPreview, FlushResult, SignInResult } from './types.ts'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const demoMobile = (last4: string) => '9198765' + '0' + last4
+const demoEmail = (name: string) => name.toLowerCase().replace(/[^a-z]+/g, '.') + '@example.com'
 
 /** Details noted at check-in, kept for this session so the demo's guest page can show them. */
 const demoDetails = new Map<string, SavedDetails>()
@@ -91,6 +93,34 @@ export const demoBackend: Backend = {
     } catch {
       return false
     }
+  },
+  async fetchAlumni(onPage) {
+    if (!(await demoBackend.ping())) throw new Error('offline')
+    await sleep(300)
+    // The demo phone is a Visakhapatnam one: its own people and those with no campus.
+    const rows = demoAlumni().filter((r) => r[8] === 'VSKP' || r[8] === '').map((r) => r.slice(0, 8) as AlumniRow)
+    onPage(rows.length)
+    return rows
+  },
+  async searchAlumni(query, year, school) {
+    if (!(await demoBackend.ping())) throw new Error('offline')
+    await sleep(250)
+    const q = query.trim().toLowerCase()
+    const digits = /^\+?[\d\s-]+$/.test(q) ? q.replace(/\D/g, '') : null
+    const hit = (r: AlumniRow) =>
+      q.includes('@') ? demoEmail(r[2]) === q
+      : digits !== null ? (digits.length >= 10 ? demoMobile(r[7]).endsWith(digits.slice(-10)) || r[1] === digits : digits.length >= 4 && (r[1].includes(digits) || r[7] === digits))
+      : q.replace(/\s/g, '').length >= 3 && q.split(/\s+/).every((w) => r[2].toLowerCase().includes(w))
+    const elsewhere = (r: AlumniRow) => (r[8] === 'VSKP' || r[8] === '' ? 1 : 0)
+    const rows = demoAlumni()
+      .filter((r) => (year === null || r[3] === year) && (school === null || r[4] === school) && hit(r))
+      .sort((a, b) => elsewhere(a) - elsewhere(b) || a[2].localeCompare(b[2]))
+    return { rows: rows.slice(0, 30), more: rows.length > 30 }
+  },
+  async getAlumniContact(id) {
+    await sleep(200)
+    const r = demoAlumni().find((x) => x[0] === id)
+    return { mobile: r && r[7] ? demoMobile(r[7]) : null, email: r ? demoEmail(r[2]) : null }
   },
   async listUsers() {
     await sleep(120)

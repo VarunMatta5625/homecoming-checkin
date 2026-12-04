@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Qr } from '../components/Qr.tsx'
 import { Screen } from '../components/layout.tsx'
 import { ActionSheet, Btn, Chip, Group, Icon, ParkingChip, Seg, Sheet, Stepper, Banner } from '../components/ui.tsx'
@@ -49,7 +49,9 @@ export function validate(f: Form, min: number, max: number): Errors {
 export function RegisterScreen() {
   const campus = useCampus()
   const years = yearsOf(campus.minBatchYear, campus.maxBatchYear)
-  const [form, setForm] = useState<Form>(EMPTY)
+  // Opened from the alumni list: start with what it knows. Every field stays editable.
+  const prefill = (useLocation().state as { prefill?: Partial<Form> } | null)?.prefill
+  const [form, setForm] = useState<Form>(() => ({ ...EMPTY, ...prefill }))
   const [errors, setErrors] = useState<Errors>({})
   const [tried, setTried] = useState(false)
   const [picker, setPicker] = useState<'batch' | 'school' | null>(null)

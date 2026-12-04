@@ -49,16 +49,18 @@ function Shell() {
   const role = prefs.use().session
   const { account } = ui.use()
   const admin = hasRole(role, 'admin')
-  // Staff see Stats and nothing else: one route, no tab bar.
+  // Staff only look: Stats and the alumni directory.
   if (isViewer(role)) {
     return (
       <>
         <Suspense fallback={null}>
           <Routes>
             <Route path="/stats" element={<StatsScreen />} />
+            <Route path="/search" element={<SearchScreen />} />
             <Route path="*" element={<Navigate to="/stats" replace />} />
           </Routes>
         </Suspense>
+        <TabBar />
         {account && <AccountSheet />}
       </>
     )

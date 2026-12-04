@@ -33,7 +33,8 @@ Database for the check-in app: schema, row-level security and the RPCs the app c
 | `migrations/20261122000025_add_to_party_parents.sql` | "Add to party" can add parents as well as spouses and kids. `admin_raise_party` is replaced (it now takes spouses, parents and kids), and `parties.parents` may go up to 10 (the guest list and on-spot form still hold 0 to 2). Apply it just before the app update: the old Add to party sheet gets an error until the app is updated |
 | `migrations/20261122000026_guest_details.sql` | Notes about a guest, collected at Event check-in: location, organisation, designation and a note, all optional. New table `party_details` (no direct access), a new `push_batch` item type `details` so it works offline, `get_party_details` for admins, and the pass list export gains four columns. A save only overwrites the fields it fills in. Replaces `push_batch` and `admin_export_passes`; safe at any time, apply it before the app that shows the details step |
 | `migrations/20261122000029_verification_stage.sql` | A Verification stage before Security, switched on for BLR only (`event_settings.verification_step`): it is capped by the registered party, takes the additions at the door, and Security cannot count more than it did. Two `VER-` counters. A phone on an older app has its Security scans of unverified guests refused. (There is no migration 28.) |
-| `probe_campus.sql` | Read-only. Run it in a campus project's SQL editor to see which migrations (14 to 29) are applied, plus guest, scan and staff counts. Changes nothing |
+| `migrations/20261122000030_alumni.sql` | The campus alumni directory (27 is the sheet copy). New table `alumni` (no direct access), `get_alumni` (every active staff member: this campus's people and those with no campus), `search_alumni` (online, every campus; both give the last 4 digits of the mobile only and no email), `get_alumni_contact` (admin, audited). Replaces `audit_feed`. Safe at any time. Load the list afterwards: "Load the alumni directory" |
+| `probe_campus.sql` | Read-only. Run it in a campus project's SQL editor to see which migrations (14 to 30) are applied, plus guest, scan and staff counts. Changes nothing |
 | `seed_admin.sql` | Your first admin (edit the email first) |
 | `seed_dev.sql` | Fake test accounts and 120 fake parties. Testing only |
 | `test/` | Docker harness that applies everything to a throwaway Postgres and runs the acceptance checks (over 270) |
@@ -88,6 +89,21 @@ end $$;
 ```
 
 Phones keep their local copy until they sign out and back in, so sign out (and back in) on each test phone afterwards.
+
+## Load the alumni directory
+
+Real personal data: keep the files off this repository (the maker script and its output live in the git-ignored `_local/alumni/`).
+
+Every campus project gets the same file with everyone in it.
+
+1. Apply migration 30 to the campus project.
+2. Make the file. Columns: `regd,name,campus,batch_year,school,course,department,mobile,email` (campus `VSKP`, `BLR`, `HYD` or blank; mobile as digits only).
+3. Dashboard, Table Editor, `alumni`, Insert, Import data from CSV. Check the row count: `select count(*) from alumni;`
+4. To load a newer list, first run `truncate alumni;`, then import again. Never add `restart identity`: phones keep the old ids for up to 24 hours, and a reused id would open another person's contact details.
+
+Load or reload while nobody is using the app: a phone that downloads during an import keeps the part it got for 24 hours.
+
+Phones download the list in the background and keep it for 24 hours, so a changed list reaches a phone within a day (sooner after signing out and in).
 
 ## Run the database tests
 

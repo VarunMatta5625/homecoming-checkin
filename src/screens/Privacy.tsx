@@ -22,7 +22,7 @@ export function PrivacyScreen() {
 
       <h2 className="t-head" style={{ margin: '14px 0 0' }}>What this app is</h2>
       <p className="t-body" style={{ margin: 0 }}>
-        This app is used by the volunteers, staff and admins of the GITAM {EVENT_NAME} event. Volunteers and admins check alumni guests in at the gate; staff only look at the event totals. It is only for
+        This app is used by the volunteers, staff and admins of the GITAM {EVENT_NAME} event. Volunteers and admins check alumni guests in at the gate; staff only look at the event totals and the alumni list. It is only for
         people the organisers have approved. Guests do not sign in. A guest registered at the desk can be sent a link by WhatsApp that shows their own pass: their name, pass code and QR.
       </p>
 
@@ -38,6 +38,10 @@ export function PrivacyScreen() {
         registers at the desk gives these details to the volunteer.
       </p>
       <p className="t-body" style={{ margin: 0 }}>
+        <b>Alumni directory.</b> So that an alumnus who arrives without a pass can be recognised, the app holds the university’s alumni records for all campuses: name, registration number, campus, batch year, school,
+        course, department, mobile number and email address. A phone keeps a copy for its own campus (and people with no campus listed); the others are looked up online. Either way, phones are not sent the email address or more than the last four digits of the mobile number. Only admins can open the full number and email, and each time is recorded.
+      </p>
+      <p className="t-body" style={{ margin: 0 }}>
         <b>Activity.</b> Each check-in, undo and correction is stored with the time, the counter, who did it, and a random identifier for the
         phone. Phones also report their app version, their counter and how many changes are waiting to sync.
       </p>
@@ -45,12 +49,12 @@ export function PrivacyScreen() {
       <h2 className="t-head" style={{ margin: '14px 0 0' }}>Where it is stored</h2>
       <p className="t-body" style={{ margin: 0 }}>
         A copy of the guest list (without full mobile numbers or emails) is kept on the volunteer’s phone so that scanning works without signal. It is removed
-        when the volunteer signs out. The main records are held in a database run by Supabase, and the app itself is served by Vercel.
+        when the volunteer signs out. The copy of the alumni list is deleted on sign-out, when access is removed, and after 24 hours (a closed app deletes it the next time it is opened). The main records are held in a database run by Supabase, and the app itself is served by Vercel.
       </p>
 
       <h2 className="t-head" style={{ margin: '14px 0 0' }}>Who can see it</h2>
       <p className="t-body" style={{ margin: 0 }}>
-        Volunteers see the guest list and what they scan. Staff see the event totals only. Admins also see guests’ contact details, manage who is on the approved
+        Volunteers see the guest list and what they scan. Staff see the event totals and the alumni list. Admins also see guests’ contact details, manage who is on the approved
         list and can read the activity log. We do not sell this information, share it for advertising, or use it for anything except running the event.
       </p>
 
