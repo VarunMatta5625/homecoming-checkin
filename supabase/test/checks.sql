@@ -197,7 +197,7 @@ begin
   perform _ok((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
-      and p.proname not in ('_as', '_as_token', '_back', '_try', '_ok', '_ev', '_evc')) = 25, 'signed-in users can execute exactly the 25 functions the app needs');
+      and p.proname not in ('_as', '_as_token', '_back', '_try', '_ok', '_ev', '_evc')) = 28, 'signed-in users can execute exactly the 28 functions the app needs');
 
   -- Sign-up hook: only listed emails may create an account, and only Supabase Auth may run the hook
   execute 'set local role supabase_auth_admin';
@@ -1308,4 +1308,76 @@ begin
 
   update event_settings set verification_step = false, security_step = false, campus_code = 'VSKP', campus_name = 'Visakhapatnam';
   raise notice 'MIGRATION 29 CHECKS PASSED';
+end $t$;
+
+-- Migration 30: the campus alumni directory.
+do $t$
+declare r jsonb; a1 int; a2 int; a3 int; e text; mine text := (select campus_code from event_settings); other text;
+begin
+  other := case when mine = 'HYD' then 'BLR' else 'HYD' end;
+  insert into alumni (regd, name, campus, batch_year, school, course, department, mobile, email)
+  values ('R-1', 'Asha Example', mine, 2010, 'School of Technology', 'BTECH, CSE', 'CSE', '919876501234', 'Asha@Example.test') returning id into a1;
+  insert into alumni (regd, name) values ('R-2', 'Bala Example') returning id into a2;
+  insert into alumni (regd, name, campus, batch_year, school, mobile, email)
+  values ('1218103', 'Chitra Faraway', other, 2012, 'School of Law', '919000007777', 'chitra@example.test') returning id into a3;
+
+  perform _as('volunteer1@homecoming.test');
+  perform _ok(_try('select count(*) from alumni') like 'permission denied%', 'nobody reads the alumni table directly');
+  r := get_alumni();
+  perform _ok(jsonb_array_length(r->'rows') = 2 and r->'next' = 'null'::jsonb, 'a volunteer downloads this campus and the people with none');
+  perform _ok(r::text not like '%Faraway%', 'another campus is not in the download');
+  perform _ok(r->'rows'->0->>2 = 'Asha Example' and r->'rows'->0->>7 = '1234' and jsonb_array_length(r->'rows'->0) = 8, 'a row carries the last 4 digits only');
+  perform _ok(r::text not like '%987650%' and lower(r::text) not like '%@example%', 'no full mobile or email in the download');
+  perform _ok(r->'rows'->1->>7 = '' and r->'rows'->1->>4 = '', 'a missing mobile or school comes out blank');
+  r := get_alumni(0, 1);
+  perform _ok((r->>'next')::int = a1, 'a full page says where to carry on');
+  r := get_alumni(a1, 1);
+  perform _ok(r->'rows'->0->>0 = a2::text, 'the next page starts after it');
+
+  r := search_alumni('faraway CHITRA');
+  perform _ok(r->'rows'->0->>0 = a3::text and r->'rows'->0->>8 = other and r->'more' = 'false'::jsonb, 'another campus is found by name, any word order, and says which campus');
+  perform _ok(r::text not like '%900000%' and r::text not like '%@%' and r->'rows'->0->>7 = '7777', 'a search result carries the last 4 digits only');
+  perform _ok(search_alumni('90000 07777')->'rows'->0->>0 = a3::text, 'a whole mobile finds its owner on any campus');
+  perform _ok(search_alumni('CHITRA@example.test')->'rows'->0->>0 = a3::text, 'a whole email finds its owner, any case');
+  perform _ok(search_alumni('7777')->'rows'->0->>0 = a3::text, '4 digits match the end of a mobile');
+  perform _ok(search_alumni('1218103')->'rows'->0->>0 = a3::text, 'a registration number is found');
+  r := search_alumni('example');
+  perform _ok(jsonb_array_length(r->'rows') = 2, 'every name match is returned');
+  perform _ok(jsonb_array_length(search_alumni('a')->'rows') = 0 and jsonb_array_length(search_alumni('')->'rows') = 0
+              and jsonb_array_length(search_alumni('123')->'rows') = 0 and jsonb_array_length(search_alumni('%%%')->'rows') = 0, 'too little to go on, or wildcards, find nothing');
+  perform _ok(jsonb_array_length(search_alumni('chitra', 2012, 'School of Law')->'rows') = 1 and jsonb_array_length(search_alumni('chitra', 2011)->'rows') = 0, 'batch year and school narrow a search');
+  perform _ok(_try(format('select get_alumni_contact(%s)', a1)) like '%not authorised%', 'a volunteer cannot open contact details');
+  perform _back();
+
+  -- Other campuses come first, and a long result says there is more.
+  insert into alumni (regd, name, campus) select 'M-' || g, 'Aaa Manymatch ' || g, mine from generate_series(1, 40) g;
+  insert into alumni (regd, name, campus) values ('M-far', 'Zzz Manymatch', other);
+  perform _as('volunteer1@homecoming.test');
+  r := search_alumni('manymatch');
+  perform _ok(jsonb_array_length(r->'rows') = 30 and (r->>'more')::boolean and r->'rows'->0->>2 = 'Zzz Manymatch', 'other campuses come first, 30 at most, and more is flagged');
+  perform _back();
+
+  perform _as('staff@homecoming.test');
+  perform _ok(jsonb_array_length(search_alumni('faraway')->'rows') = 1, 'a staff account searches the list');
+  perform _ok(_try(format('select get_alumni_contact(%s)', a1)) like '%not authorised%', 'staff cannot open contact details');
+  perform _back();
+
+  foreach e in array array['unlisted@homecoming.test', 'inactive@homecoming.test'] loop
+    perform _as(e);
+    perform _ok(_try('select get_alumni()') is not null and _try('select search_alumni(''faraway'')') is not null, e || ' gets nothing');
+    perform _back();
+  end loop;
+  execute 'set local role anon';
+  perform _ok(_try('select get_alumni()') like 'permission denied%' and _try('select search_alumni(''faraway'')') like 'permission denied%', 'a signed-out caller cannot run either');
+  perform _back();
+
+  perform _as('admin@homecoming.test');
+  r := get_alumni_contact(a1);
+  perform _ok(r->>'mobile' = '919876501234' and r->>'email' = 'Asha@Example.test', 'an admin opens contact details');
+  r := audit_feed();
+  perform _ok(exists (select 1 from jsonb_array_elements(r->'entries') x where x->>'kind' = 'contact_read' and x->>'subject' = 'Asha Example'),
+              'opening it is in the audit log with the name');
+  perform _back();
+  delete from alumni;
+  raise notice 'MIGRATION 30 CHECKS PASSED';
 end $t$;

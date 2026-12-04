@@ -1,6 +1,6 @@
 import { CAMPUSES, HUB, HUB_KEY, HUB_URL } from '../lib/config.ts'
 import { prefs } from '../lib/prefs.ts'
-import type { OutboxItem, Party, PartyContact, PushResult, ScanEvent } from '../lib/types.ts'
+import type { AlumniRow, OutboxItem, Party, PartyContact, PushResult, ScanEvent } from '../lib/types.ts'
 import type { GuestRow, PassRow } from '../lib/guestImport.ts'
 import type { SavedDetails } from '../lib/details.ts'
 import type { AdminUser, AuditCursor, AuditPage, Backend, Cursors, DeviceRow, FlushPreview, FlushResult, ImportResult, Snapshot } from './types.ts'
@@ -41,6 +41,32 @@ export const supabaseBackend: Backend = {
 
   fetchChanges(from) {
     return fetchPages(from)
+  },
+
+  async fetchAlumni(onPage) {
+    const rows: AlumniRow[] = []
+    let after: number | null = 0
+    while (after !== null) {
+      const { data, error } = await sb().rpc('get_alumni', { p_after: after })
+      if (error) migrationFail(error, 30, 'show the alumni list')
+      const d = data as { rows: AlumniRow[]; next: number | null }
+      rows.push(...d.rows)
+      after = d.next
+      onPage(rows.length)
+    }
+    return rows
+  },
+
+  async searchAlumni(query, year, school) {
+    const { data, error } = await sb().rpc('search_alumni', { p_q: query, p_year: year, p_school: school })
+    if (error) migrationFail(error, 30, 'search every campus')
+    return data as { rows: AlumniRow[]; more: boolean }
+  },
+
+  async getAlumniContact(id) {
+    const { data, error } = await sb().rpc('get_alumni_contact', { p_id: id })
+    if (error) migrationFail(error, 30, 'show alumni contacts')
+    return data as { mobile: string | null; email: string | null }
   },
 
   async pushBatch(items: OutboxItem[]): Promise<PushResult[]> {

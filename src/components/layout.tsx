@@ -145,6 +145,7 @@ export function TabBar() {
     { to: '/activity', label: 'Activity', icon: 'history' },
   ]
   if (hasRole(p.session, 'admin')) tabs.push({ to: '/stats', label: 'Stats', icon: 'chart' })
+  if (isViewer(p.session)) tabs.splice(0, tabs.length, { to: '/stats', label: 'Stats', icon: 'chart' }, { to: '/search', label: 'Alumni', icon: 'users' })
   const active = pathname.startsWith('/guest') ? '/search' : '/' + pathname.split('/')[1]
   return (
     <nav className="tabbar" aria-label="Tabs">

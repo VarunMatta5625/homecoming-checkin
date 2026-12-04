@@ -2,7 +2,7 @@ import type { GuestRow, PassRow } from '../lib/guestImport.ts'
 import type { Counter } from '../lib/config.ts'
 import type { Campus } from '../lib/campus.ts'
 import type { SavedDetails } from '../lib/details.ts'
-import type { OutboxItem, Party, PartyContact, PushResult, ScanEvent, Session, Role } from '../lib/types.ts'
+import type { OutboxItem, Party, PartyContact, PushResult, ScanEvent, Session, Role, AlumniRow } from '../lib/types.ts'
 
 /** One campus that accepted the person at sign-in. A dev is on every campus, so they get to choose. */
 export interface CampusChoice {
@@ -121,6 +121,12 @@ export interface Backend {
   checkSession?(): Promise<'ok' | 'replaced' | 'unknown'>
   signOut(): Promise<void>
   fetchSnapshot(onProgress: (done: number, total: number) => void): Promise<Snapshot>
+  /** The campus alumni directory, page by page. */
+  fetchAlumni?(onPage: (fetched: number) => void): Promise<AlumniRow[]>
+  /** Online. Searches every campus's alumni, narrowed by batch year and school. `more` when there were too many to send. */
+  searchAlumni?(query: string, year: number | null, school: string | null): Promise<{ rows: AlumniRow[]; more: boolean }>
+  /** Admin. Full mobile and email of one alumnus; the server records the look. */
+  getAlumniContact?(id: number): Promise<{ mobile: string | null; email: string | null }>
   /** Rows changed on the server since the cursors. */
   fetchChanges?(from: Cursors): Promise<Snapshot>
   pushBatch(items: OutboxItem[]): Promise<PushResult[]>

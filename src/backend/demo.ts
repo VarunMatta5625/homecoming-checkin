@@ -1,5 +1,5 @@
 import { PASS_PREFIX, SCHOOLS } from '../lib/config.ts'
-import type { Parking, Party, ScanEvent, Ynm } from '../lib/types.ts'
+import type { AlumniRow, Parking, Party, ScanEvent, Ynm } from '../lib/types.ts'
 
 /** Deterministic fake roster and event history for demo mode. No real attendee data. */
 function rng(seed: number) {
@@ -84,6 +84,21 @@ function makeParty(id: string, name: string, batch: number, school: string, cour
     possibleDuplicateOf: null,
     deletedAt: null,
   }
+}
+
+/** Made-up alumni for the directory, 1200 in all: mostly Visakhapatnam, some from other campuses or with none listed. */
+export function demoAlumni(): AlumniRow[] {
+  const r = rng(30)
+  const pick = <T,>(list: T[]) => list[Math.floor(r() * list.length)]!
+  const rows: AlumniRow[] = NAMED.map((n, i) => [i + 1, '12' + String(10000000 + i), n.name, n.batch, n.school, n.course, n.course.split(', ')[1] ?? '', n.last4, 'VSKP'])
+  // Only on another campus, so "Search all campuses" has someone to find.
+  rows.push([rows.length + 1, '1299999999', 'Sunita Pillai', 2012, 'School of Technology', 'B.Tech, ECE', 'ECE', '4242', 'HYD'])
+  while (rows.length < 1200) {
+    const school = SCHOOLS[Math.floor(r() * 5.4)]!
+    const course = pick(COURSES[school]!)
+    rows.push([rows.length + 1, '12' + String(10000000 + rows.length), pick(FIRST) + ' ' + pick(LAST), 1984 + Math.floor(r() * 42), school, course, course.split(', ')[1] ?? '', String(Math.floor(r() * 10000)).padStart(4, '0'), pick(['VSKP', 'VSKP', 'VSKP', 'VSKP', 'VSKP', 'VSKP', 'HYD', 'BLR', ''])])
+  }
+  return rows
 }
 
 export function demoSnapshot(): { parties: Party[]; events: ScanEvent[] } {

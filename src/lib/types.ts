@@ -90,3 +90,6 @@ const roleRank: Record<Role, number> = { volunteer: 0, staff: 1, admin: 2, dev: 
 /** A staff account only looks at Stats: no scanning, search, registering, counters or records. Admins and devs do all of that and more. */
 export const isViewer = (s: Session | null) => s?.role === 'staff'
 export const hasRole = (s: Session | null, min: Role) => !!s && roleRank[s.role] >= roleRank[min]
+
+/** One alumnus as the server sends it: id, regd, name, batch year, school, course, department, last 4 of the mobile. A search of every campus adds the campus. */
+export type AlumniRow = [number, string, string, number | null, string, string, string, string, string?]

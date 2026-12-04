@@ -4,12 +4,15 @@ import { ActionToast } from '../components/ActionToast.tsx'
 import { matchesQuery } from '../lib/search.ts'
 import { Screen } from '../components/layout.tsx'
 import { ResultFlow, type Flow } from '../components/ResultFlow.tsx'
-import { Btn, Chip, Icon, Sheet } from '../components/ui.tsx'
+import { Btn, Chip, Icon, Sheet, Switch } from '../components/ui.tsx'
 import { Wheel } from '../components/Wheel.tsx'
 import { schoolShort } from '../lib/config.ts'
 import { plural } from '../lib/format.ts'
 import { useRoster } from '../lib/hooks.ts'
 import { useRegistration, useStage } from '../lib/counters.ts'
+import { prefs } from '../lib/prefs.ts'
+import { isViewer } from '../lib/types.ts'
+import { AlumniList } from './AlumniList.tsx'
 import { STAGE_LABEL, STAGE_STATE } from '../lib/stage.ts'
 import type { PartyState } from '../lib/state.ts'
 import type { Checkpoint } from '../lib/types.ts'
@@ -20,7 +23,27 @@ function rowChip(s: PartyState, stage: Checkpoint) {
   return s.stages[stage].heads > 0 ? { kind: 'ok' as const, icon: 'login' as const, label: STAGE_STATE[stage].done } : { kind: 'neutral' as const, icon: 'clock' as const, label: STAGE_STATE[stage].todo }
 }
 
+/** Registrations by default; the switch under the sync pill shows the campus alumni directory instead. Staff only have the directory. */
 export function SearchScreen() {
+  const viewer = isViewer(prefs.use().session)
+  const [alumni, setAlumni] = useState(false)
+  return (
+    <Screen>
+      <div className="search-head">
+        <h1 className="lt">{viewer ? 'Alumni' : 'Search'}</h1>
+        {!viewer && (
+          <div className="search-mode">
+            <span aria-hidden="true">Alumni list</span>
+            <Switch on={alumni} onChange={setAlumni} label="Show the alumni list" />
+          </div>
+        )}
+      </div>
+      {viewer || alumni ? <AlumniList /> : <Registrations />}
+    </Screen>
+  )
+}
+
+function Registrations() {
   const roster = useRoster()
   const stage = useStage()
   const registration = useRegistration()
@@ -45,7 +68,7 @@ export function SearchScreen() {
   const shown = results.slice(0, LIMIT)
 
   return (
-    <Screen title="Search">
+    <>
       <div className="px" style={{ paddingBottom: 12 }}>
         <label className="search">
           <Icon name="search" size="m" />
@@ -120,7 +143,7 @@ export function SearchScreen() {
           onPick={(y) => { setBatch(y); setWheel(false) }}
         />
       )}
-    </Screen>
+    </>
   )
 }
 

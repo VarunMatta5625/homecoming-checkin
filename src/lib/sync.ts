@@ -1,4 +1,5 @@
 import { backend } from '../backend/index.ts'
+import { expireAlumni, refreshAlumni } from './alumni.ts'
 import { APP_VERSION } from './config.ts'
 import { db, finishWipe } from './db.ts'
 import { DEFAULT_CAMPUS, getCampus, setCampus } from './campus.ts'
@@ -138,6 +139,7 @@ export async function syncCycle() {
   if (await sessionReplaced()) return
   await pull()
   void heartbeat()
+  void refreshAlumni() // after the roster, and never waited for: scanning does not depend on it
 }
 
 let checkedAt = 0
@@ -180,7 +182,10 @@ export function startSync() {
   if (started) return
   started = true
   void finishWipe()
-  const check = () => void checkOnline()
+  const check = () => {
+    void expireAlumni() // before the online check: an old copy is deleted with or without signal
+    void checkOnline()
+  }
   let lastCampus = prefs.get().campusCode
   prefs.subscribe(() => {
     const code = prefs.get().campusCode
