@@ -48,8 +48,9 @@ function load(parties: Party[], events: ScanEvent[]) {
   h.roster = rosterOf(parties, events)
 }
 
-function mount() {
-  return render(
+/** Most tests are about the detailed view; the screen opens on the simple one. */
+function mount(detailed = true) {
+  const r = render(
     <MemoryRouter initialEntries={['/stats']}>
       <Routes>
         <Route path="/stats" element={<StatsScreen />} />
@@ -57,6 +58,10 @@ function mount() {
       </Routes>
     </MemoryRouter>,
   )
+  // The choice is kept while the app is open, so it carries over from the last test.
+  const sw = screen.queryByRole('switch', { name: 'Detailed view' })
+  if (sw && (sw.getAttribute('aria-checked') === 'true') !== detailed) fireEvent.click(sw)
+  return r
 }
 
 const tiles = () => [...document.querySelectorAll('.st-tile')].map((t) => t.textContent)
@@ -453,5 +458,77 @@ describe('compact header', () => {
     scrollTo(300)
     expect(screen.queryByText(/Filtered:/)).toBeNull()
     expect(screen.getByRole('button', { name: /^Year · 1/ })).toBeTruthy()
+  })
+})
+
+describe('simple view', () => {
+  const lines = () => [...document.querySelectorAll('.sm-line')].map((l) => l.querySelector('.sm-lbl')!.textContent + ' ' + l.querySelector('.sm-val')!.textContent)
+  const big = () => document.querySelector('.sm-big')!.textContent
+  const years = () => [...document.querySelectorAll('.sm-year')].map((y) => y.querySelector('.sm-lbl')!.textContent + ' ' + y.querySelector('.sm-val')!.textContent)
+
+  it('counts Event check-in only, by kind, and no other stage', () => {
+    const A = party({ spouse: 'maybe', children: 2 })
+    const B = party({ spouse: 'yes' })
+    // B is through Verification and Security but not Event check-in. A also went to dinner.
+    load([A, B], [
+      ev(A.id, 'entry', 2, T0, { alumnus: 1, spouse: 1, kids: 0, parents: 0 }),
+      ev(A.id, 'dinner', 2, T0 + MIN, { alumnus: 1, spouse: 1, kids: 0, parents: 0 }),
+      ev(B.id, 'verification', 2, T0, { alumnus: 1, spouse: 1, kids: 0, parents: 0 }),
+      ev(B.id, 'security', 2, T0 + MIN, { alumnus: 1, spouse: 1, kids: 0, parents: 0 }),
+    ])
+    mount(false)
+    expect(screen.getByText('of 6 registered')).toBeTruthy()
+    expect(big()).toBe('2 arrived · 33%')
+    expect(lines()).toEqual(['Alumni 1 / 2', 'Family 1 / 4', 'Spouses 1 / 2', 'Kids 0 / 2', 'Parents none registered'])
+    expect(document.querySelector('.st-tile')).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Stats view' })).toBeNull()
+  })
+
+  it('shows parents counted at the door even when none were registered', () => {
+    const A = party()
+    load([A], [ev(A.id, 'entry', 3, T0, { alumnus: 1, spouse: 0, kids: 0, parents: 2 })])
+    mount(false)
+    expect(lines()).toContain('Parents 2 / 0')
+  })
+
+  it('lists batch years newest first, opens one by school, and ignores the detailed filter', () => {
+    const { parties, events } = scenario()
+    load(parties, events)
+    mount()
+    click(tab('Guests'))
+    click(screen.getByRole('button', { name: /^2005:/ }))
+    click(screen.getByRole('switch', { name: 'Detailed view' }))
+    expect(years()).toEqual(['2015 2 of 2 arrived', '2010 5 of 6 arrived', '2005 0 of 2 arrived'])
+    click(screen.getByRole('button', { name: /^2010/ }))
+    expect([...document.querySelectorAll('.sm-parts li')].map((l) => l.textContent)).toEqual(['Tech4 of 5', 'Sci1 of 1'])
+  })
+
+  it('splits Department by degree, whatever way it is written, and puts the rest and blanks in Others', () => {
+    const courses = ['Bachelor of Engineering / Technology', 'B.Tech, Mechanical', 'btech', 'MBA', 'Master of Business Administration', 'C', 'D', 'E', 'F', null]
+    load(courses.map((course) => party({ course })), [])
+    mount(false)
+    click(screen.getByRole('button', { name: 'Department' }))
+    expect([...document.querySelectorAll('.lgd span')].map((s) => s.textContent)).toEqual(['B.Tech', 'MBA', 'C', 'D', 'E', 'Others'])
+    click(screen.getByRole('button', { name: /^2010/ }))
+    const parts = [...document.querySelectorAll('.sm-parts li')].map((l) => l.textContent)
+    expect(parts[0]).toBe('B.Tech0 of 3')
+    expect(parts.at(-1)).toBe('Others0 of 2')
+    click(screen.getByRole('button', { name: 'School' }))
+  })
+
+  it('counts a course typed as "Other" with the rest, once', () => {
+    load([party({ course: 'MBA' }), party({ course: 'Other' }), party()], [])
+    mount(false)
+    click(screen.getByRole('button', { name: 'Department' }))
+    expect([...document.querySelectorAll('.lgd span')].map((s) => s.textContent)).toEqual(['MBA', 'Others'])
+    click(screen.getByRole('button', { name: 'School' }))
+  })
+
+  it('names six schools without an Other when every guest has one', () => {
+    load(['Technology', 'Business', 'Science', 'Law', 'Pharmacy', 'Architecture'].map((s) => party({ school: 'School of ' + s })), [])
+    mount(false)
+    const legend = [...document.querySelectorAll('.lgd span')].map((s) => s.textContent)
+    expect(legend).toHaveLength(6)
+    expect(legend).not.toContain('Others')
   })
 })

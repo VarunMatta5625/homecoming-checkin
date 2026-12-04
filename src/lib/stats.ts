@@ -128,6 +128,74 @@ export function computeStats(rows: Row[]): Stats {
   }
 }
 
+export type SplitBy = 'school' | 'department'
+export const OTHER = 'Other'
+/** The chart has this many shades, so it names this many groups at most. */
+const SHADES = 6
+
+export interface YearSplit extends YearTally {
+  /** One entry for each of `groups`, in the same order. */
+  parts: Tally[]
+}
+
+const letters = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '')
+/** The guest list spells degrees out; the desk types them short. Both are one degree. */
+const DEGREES = new Map(
+  Object.entries({
+    'B.Tech': ['Bachelor of Engineering / Technology'],
+    'M.Tech': ['Master of Technology'],
+    BBA: ['Bachelor of Business Administration'],
+    MBA: ['Master of Business Administration'],
+    BCA: ['Bachelor of Computer Applications'],
+    MCA: ['Master of Computer Applications'],
+    'B.Sc': ['Bachelor of Science'],
+    'M.Sc': ['Master of Science'],
+    'B.Pharm': ['Bachelor of Pharmacy'],
+    'B.Arch': ['Bachelor of Architecture'],
+    PhD: ['Doctor of Philosophy', 'Doctor of Philosophy (Full Time)', 'Doctor of Philosophy (Part Time)'],
+  }).flatMap(([short, long]) => [short, ...long].map((name) => [letters(name), short] as const)),
+)
+
+/** What the chart calls a department is the degree, without the branch: "B.Tech, Mechanical" is B.Tech. It comes from the course field. */
+export function degreeOf(course: string | null) {
+  const typed = (course ?? '').split(',')[0]!.replace(/\s+/g, ' ').trim()
+  return DEGREES.get(letters(typed)) ?? typed
+}
+
+const groupOf = (p: Party, by: SplitBy) => (by === 'school' ? schoolKey(p.school) : degreeOf(p.course))
+
+/**
+ * People registered and arrived at Event check-in, per batch year (newest first), split by school or department.
+ * The biggest groups over the whole roster are named; the rest, and guests with none, are counted as OTHER.
+ */
+export function yearSplit(rows: Row[], by: SplitBy): { groups: string[]; years: YearSplit[] } {
+  const size = new Map<string, number>()
+  for (const { party, st } of rows) {
+    const k = groupOf(party, by)
+    size.set(k, (size.get(k) ?? 0) + headsOf(st.registered))
+  }
+  // A course typed as "Other" belongs with the rest, not beside it under the same name.
+  const named = [...size].filter(([k]) => k && k !== OTHER).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k)
+  const fits = named.length <= SHADES && named.length === size.size
+  const kept = fits ? named : named.slice(0, SHADES - 1)
+  const groups = fits ? kept : [...kept, OTHER]
+
+  const years = new Map<number, YearSplit>()
+  for (const { party, st } of rows) {
+    let y = years.get(party.batchYear)
+    if (!y) years.set(party.batchYear, (y = { year: party.batchYear, exp: 0, arr: 0, parts: groups.map(() => ({ exp: 0, arr: 0 })) }))
+    const at = kept.indexOf(groupOf(party, by))
+    const part = y.parts[at < 0 ? groups.length - 1 : at]!
+    const exp = headsOf(st.registered)
+    const arr = headsOf(st.stages.entry)
+    part.exp += exp
+    part.arr += arr
+    y.exp += exp
+    y.arr += arr
+  }
+  return { groups, years: [...years.values()].sort((a, b) => b.year - a.year) }
+}
+
 /** Counts per year and per school over the whole roster, for the filter sheet. */
 export function filterOptions(parties: Party[], expectedOf: (id: string) => number) {
   const years = new Map<number, number>()

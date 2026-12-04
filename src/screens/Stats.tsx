@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Screen } from '../components/layout.tsx'
-import { Banner, Btn, Empty, Icon, Seg } from '../components/ui.tsx'
+import { Banner, Btn, Empty, Icon, Seg, Switch } from '../components/ui.tsx'
 import type { IconName } from '../components/sprite.ts'
 import { schoolShort } from '../lib/config.ts'
 import { useCampus } from '../lib/campus.ts'
@@ -10,18 +10,19 @@ import { useNow, useRoster, useSyncStatus } from '../lib/hooks.ts'
 import { headsOf, type Kinds } from '../lib/state.ts'
 import type { Steps } from '../lib/stage.ts'
 import { prefs } from '../lib/prefs.ts'
-import { computeStats, filterOn, filterOptions, matches, NO_FILTER, pct, type Filter, type Row, type Stats } from '../lib/stats.ts'
+import { computeStats, filterOn, filterOptions, matches, NO_FILTER, pct, type Filter, type Row, type SplitBy, type Stats } from '../lib/stats.ts'
 import { hasRole } from '../lib/types.ts'
 import { createStore } from '../lib/store.ts'
 import { kickSync, retryFailed, syncWhileOpen } from '../lib/sync.ts'
 import { Card, Grid, GridKey, Legend, Pair, ProgressRow, SortToggle, StackBar, type Seg as SegData } from './StatsCharts.tsx'
 import { GoalBar, Lanes, Meals, Plan, Plates } from './StatsStory.tsx'
 import { FilterSheet } from './StatsFilter.tsx'
+import { SimpleStats } from './StatsSimple.tsx'
 
 type Tab = 'overview' | 'guests' | 'dinner'
 
-/** Kept while the app is open, so Review and back doesn't lose the tab or the filter. */
-const view = createStore<{ tab: Tab; filter: Filter }>({ tab: 'overview', filter: NO_FILTER })
+/** Kept while the app is open, so Review and back doesn't lose the view, the tab or the filter. */
+const view = createStore<{ detailed: boolean; by: SplitBy; tab: Tab; filter: Filter }>({ detailed: false, by: 'school', tab: 'overview', filter: NO_FILTER })
 
 const yearsText = (ys: number[]) => (ys.length === 1 ? String(ys[0]) : ys.length + ' years')
 const schoolsText = (ss: string[]) => (ss.length === 1 ? (ss[0] ? schoolShort(ss[0]) : 'No school') : ss.length + ' schools')
@@ -45,7 +46,7 @@ export function StatsScreen() {
   // Staff only look at the numbers: clearing a flagged duplicate is an admin's job.
   const canReview = hasRole(session, 'admin')
   const now = useNow(30000)
-  const { tab, filter } = view.use()
+  const { detailed, by, tab, filter } = view.use()
   const [sheet, setSheet] = useState<'year' | 'school' | null>(null)
   const [alertsOpen, setAlertsOpen] = useState(false)
   const [compact, setCompact] = useState(false)
@@ -112,70 +113,89 @@ export function StatsScreen() {
           </Banner>
         </div>
       )}
-      <div className="st-sticky">
-        {compact ? (
-          <button type="button" className="st-mini" aria-label="Show all numbers" onClick={() => window.scrollTo({ top: 0 })}>
-            <span><b>{s.arrived}</b> arrived</span>
-            <span><b>{arrivedPct}%</b> of {s.expected}</span>
-            {s.review > 0 && <span><Icon name="flag" size="s" /> {s.review}</span>}
-            {alerts.length > 0 && <span style={{ color: 'var(--warn-text)', display: 'inline-flex', alignItems: 'center', gap: 4 }}><Icon name="alert" size="s" />{alerts.length}<span className="sr"> {alerts.length === 1 ? 'alert' : 'alerts'}</span></span>}
-          </button>
-        ) : (
-          <>
-            <div className="st-tiles">
-              <div className="st-tile"><span className="n">{s.arrived}</span><span className="l">Arrived</span></div>
-              <div className="st-tile"><span className="n">{arrivedPct}%</span><span className="l">of {s.expected} expected</span></div>
-              {s.review > 0 && canReview ? (
-                <button type="button" className="st-tile warn" onClick={() => navigate('/stats/review')}><span className="n">{s.review}</span><span className="l"><Icon name="flag" size="s" /> Review ›</span></button>
-              ) : (
-                <div className="st-tile"><span className="n">{s.review}</span><span className="l">Review</span></div>
-              )}
-            </div>
-            {alerts.length > 0 && (
-              <div className="st-alerts" role="list">
-                {alerts.length > 1 && !alertsOpen ? (
-                  <button type="button" className="st-alert" role="listitem" aria-expanded="false" onClick={() => setAlertsOpen(true)}>
-                    <Icon name={alerts[0]!.icon} size="m" />
-                    <span className="grow">{alerts[0]!.text}</span>
-                    <span className="more">+{alerts.length - 1} more</span>
-                    <Icon name="chev-d" size="m" />
-                  </button>
+      <div className="st-mode">
+        <span aria-hidden="true">Detailed view</span>
+        <Switch label="Detailed view" on={detailed} onChange={(on) => { view.set({ detailed: on }); setToast(null); window.scrollTo({ top: 0 }) }} />
+      </div>
+      {detailed && (
+        <div className="st-sticky">
+          {compact ? (
+            <button type="button" className="st-mini" aria-label="Show all numbers" onClick={() => window.scrollTo({ top: 0 })}>
+              <span><b>{s.arrived}</b> arrived</span>
+              <span><b>{arrivedPct}%</b> of {s.expected}</span>
+              {s.review > 0 && <span><Icon name="flag" size="s" /> {s.review}</span>}
+              {alerts.length > 0 && <span style={{ color: 'var(--warn-text)', display: 'inline-flex', alignItems: 'center', gap: 4 }}><Icon name="alert" size="s" />{alerts.length}<span className="sr"> {alerts.length === 1 ? 'alert' : 'alerts'}</span></span>}
+            </button>
+          ) : (
+            <>
+              <div className="st-tiles">
+                <div className="st-tile"><span className="n">{s.arrived}</span><span className="l">Arrived</span></div>
+                <div className="st-tile"><span className="n">{arrivedPct}%</span><span className="l">of {s.expected} expected</span></div>
+                {s.review > 0 && canReview ? (
+                  <button type="button" className="st-tile warn" onClick={() => navigate('/stats/review')}><span className="n">{s.review}</span><span className="l"><Icon name="flag" size="s" /> Review ›</span></button>
                 ) : (
-                  <>
-                    {alerts.map((a) => (
-                      <button key={a.text} type="button" className="st-alert" role="listitem" onClick={a.go}>
-                        <Icon name={a.icon} size="m" />
-                        <span className="grow">{a.text}</span>
-                        <Icon name="chev-r" size="s" />
-                      </button>
-                    ))}
-                    {alerts.length > 1 && (
-                      <button type="button" className="st-alert" aria-expanded="true" onClick={() => setAlertsOpen(false)}>
-                        <Icon name="chev-d" size="m" />
-                        <span className="grow more" style={{ fontSize: 13 }}>Show fewer</span>
-                      </button>
-                    )}
-                  </>
+                  <div className="st-tile"><span className="n">{s.review}</span><span className="l">Review</span></div>
                 )}
               </div>
-            )}
-          </>
-        )}
-        <div className="st-filterbar">
-          <button type="button" className={'fchip' + (filter.years.length ? ' on' : '')} onClick={() => setSheet('year')}>Year{filter.years.length ? ' · ' + filter.years.length : ''}<Icon name="chev-d" size="s" /></button>
-          <button type="button" className={'fchip' + (filter.schools.length ? ' on' : '')} onClick={() => setSheet('school')}>School{filter.schools.length ? ' · ' + filter.schools.length : ''}<Icon name="chev-d" size="s" /></button>
-          <button type="button" className="btn sm plain" style={{ padding: '0 8px', marginLeft: 'auto' }} disabled={!filterOn(filter)} onClick={clear}>Clear</button>
+              {alerts.length > 0 && (
+                <div className="st-alerts" role="list">
+                  {alerts.length > 1 && !alertsOpen ? (
+                    <button type="button" className="st-alert" role="listitem" aria-expanded="false" onClick={() => setAlertsOpen(true)}>
+                      <Icon name={alerts[0]!.icon} size="m" />
+                      <span className="grow">{alerts[0]!.text}</span>
+                      <span className="more">+{alerts.length - 1} more</span>
+                      <Icon name="chev-d" size="m" />
+                    </button>
+                  ) : (
+                    <>
+                      {alerts.map((a) => (
+                        <button key={a.text} type="button" className="st-alert" role="listitem" onClick={a.go}>
+                          <Icon name={a.icon} size="m" />
+                          <span className="grow">{a.text}</span>
+                          <Icon name="chev-r" size="s" />
+                        </button>
+                      ))}
+                      {alerts.length > 1 && (
+                        <button type="button" className="st-alert" aria-expanded="true" onClick={() => setAlertsOpen(false)}>
+                          <Icon name="chev-d" size="m" />
+                          <span className="grow more" style={{ fontSize: 13 }}>Show fewer</span>
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+          <div className="st-filterbar">
+            <button type="button" className={'fchip' + (filter.years.length ? ' on' : '')} onClick={() => setSheet('year')}>Year{filter.years.length ? ' · ' + filter.years.length : ''}<Icon name="chev-d" size="s" /></button>
+            <button type="button" className={'fchip' + (filter.schools.length ? ' on' : '')} onClick={() => setSheet('school')}>School{filter.schools.length ? ' · ' + filter.schools.length : ''}<Icon name="chev-d" size="s" /></button>
+            <button type="button" className="btn sm plain" style={{ padding: '0 8px', marginLeft: 'auto' }} disabled={!filterOn(filter)} onClick={clear}>Clear</button>
+          </div>
+          {filterOn(filter) && !compact && (
+            <div className="st-filtered"><span>Filtered: <b>{filterText(filter)}</b></span><span className="muted" style={{ marginLeft: 'auto' }}>Partial numbers</span></div>
+          )}
+          <div className="px">
+            <Seg<Tab> label="Stats view" value={tab} onChange={(t) => view.set({ tab: t })} options={[{ value: 'overview', label: 'Overview' }, { value: 'guests', label: 'Guests' }, { value: 'dinner', label: 'Dinner' }]} />
+          </div>
         </div>
-        {filterOn(filter) && !compact && (
-          <div className="st-filtered"><span>Filtered: <b>{filterText(filter)}</b></span><span className="muted" style={{ marginLeft: 'auto' }}>Partial numbers</span></div>
-        )}
-        <div className="px">
-          <Seg<Tab> label="Stats view" value={tab} onChange={(t) => view.set({ tab: t })} options={[{ value: 'overview', label: 'Overview' }, { value: 'guests', label: 'Guests' }, { value: 'dinner', label: 'Dinner' }]} />
-        </div>
-      </div>
+      )}
 
       <div className="st-body">
-        {rows.length === 0 ? (
+        {!detailed ? (
+          <>
+            {status.failed > 0 && (
+              <div className="st-alerts">
+                <button type="button" className="st-alert" onClick={alerts[0]!.go}>
+                  <Icon name={alerts[0]!.icon} size="m" />
+                  <span className="grow">{alerts[0]!.text}</span>
+                  <Icon name="chev-r" size="s" />
+                </button>
+              </div>
+            )}
+            <SimpleStats rows={all} by={by} onBy={(next) => view.set({ by: next })} />
+          </>
+        ) : rows.length === 0 ? (
           <Empty icon="search" title="No guests match" body={'Nobody from ' + (filter.years.length ? yearsText(filter.years) : 'any year') + ' registered with ' + (filter.schools.length ? schoolsText(filter.schools) : 'any school') + '. Try another year or school.'}>
             <Btn kind="secondary" auto onClick={clear}>Clear filters</Btn>
           </Empty>
