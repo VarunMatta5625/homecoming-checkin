@@ -62,7 +62,7 @@ function ByYear({ rows, by, onBy }: { rows: Row[]; by: SplitBy; onBy: (by: Split
   const name = (g: string) => (g === OTHER ? 'Others' : by === 'school' ? schoolCode(schoolShort(g)) : g)
   return (
     <Card title={'Year × ' + by}>
-      <span className="t-sub muted" style={{ marginTop: -6 }}>Each bar is one batch year. The coloured part has arrived. Tap a year to open it.</span>
+      <span className="t-sub muted" style={{ marginTop: -6 }}>Alumni only, family not counted. Each bar is one batch year; the coloured part has arrived. Tap a year to open it.</span>
       <Seg<SplitBy> label="Split by" value={by} onChange={onBy} options={[{ value: 'school', label: 'School' }, { value: 'department', label: 'Department' }]} />
       <div className="lgd">
         {groups.map((g, i) => <span key={g}><i className={SHADE[i]} />{name(g)}</span>)}
