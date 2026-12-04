@@ -148,7 +148,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
           {guest}
           <div className="group">
             <WhoRow label="Alumnus" note={a.left.alumnus === 0 ? 'Already in' : undefined} max={a.left.alumnus} value={who.alumnus} onChange={(n) => setPicked({ ...who, alumnus: n })} />
-            <WhoRow label="Spouse" stepper={!a.before && a.registered.spouse === 0} note={spouseNote(a, party.spouse, who.spouse)} max={a.left.spouse} value={who.spouse} onChange={(n) => setPicked({ ...who, spouse: n })} />
+            <WhoRow label="Spouse" note={spouseNote(a, party.spouse, who.spouse)} max={a.left.spouse} value={who.spouse} onChange={(n) => setPicked({ ...who, spouse: n })} />
             <WhoRow label="Kids" stepper note={a.before ? undefined : who.kids > 0 && a.counted.kids + who.kids > a.registered.kids ? 'On the list: ' + a.registered.kids + ' · above the list' : 'On the list: ' + a.registered.kids} max={a.left.kids} value={who.kids} onChange={(n) => setPicked({ ...who, kids: n })} />
             <WhoRow label="Parents" stepper note={a.before ? undefined : 'On the list: ' + a.registered.parents} max={a.left.parents} value={who.parents} onChange={(n) => setPicked({ ...who, parents: n })} />
           </div>
