@@ -165,14 +165,14 @@ export function degreeOf(course: string | null) {
 const groupOf = (p: Party, by: SplitBy) => (by === 'school' ? schoolKey(p.school) : degreeOf(p.course))
 
 /**
- * People registered and arrived at Event check-in, per batch year (newest first), split by school or department.
+ * Alumni registered and arrived at Event check-in (family not counted), per batch year (newest first), split by school or department.
  * The biggest groups over the whole roster are named; the rest, and guests with none, are counted as OTHER.
  */
 export function yearSplit(rows: Row[], by: SplitBy): { groups: string[]; years: YearSplit[] } {
   const size = new Map<string, number>()
   for (const { party, st } of rows) {
     const k = groupOf(party, by)
-    size.set(k, (size.get(k) ?? 0) + headsOf(st.registered))
+    size.set(k, (size.get(k) ?? 0) + st.registered.alumnus)
   }
   // A course typed as "Other" belongs with the rest, not beside it under the same name.
   const named = [...size].filter(([k]) => k && k !== OTHER).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k)
@@ -186,8 +186,8 @@ export function yearSplit(rows: Row[], by: SplitBy): { groups: string[]; years: 
     if (!y) years.set(party.batchYear, (y = { year: party.batchYear, exp: 0, arr: 0, parts: groups.map(() => ({ exp: 0, arr: 0 })) }))
     const at = kept.indexOf(groupOf(party, by))
     const part = y.parts[at < 0 ? groups.length - 1 : at]!
-    const exp = headsOf(st.registered)
-    const arr = headsOf(st.stages.entry)
+    const exp = st.registered.alumnus
+    const arr = st.stages.entry.alumnus
     part.exp += exp
     part.arr += arr
     y.exp += exp

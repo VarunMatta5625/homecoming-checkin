@@ -484,6 +484,19 @@ describe('simple view', () => {
     expect(screen.queryByRole('group', { name: 'Stats view' })).toBeNull()
   })
 
+  it('counts alumni only in the year bars, never family', () => {
+    const A = party({ spouse: 'yes', children: 2 })
+    const B = party({ spouse: 'yes' })
+    // B's spouse came without B.
+    load([A, B], [
+      ev(A.id, 'entry', 4, T0, { alumnus: 1, spouse: 1, kids: 2, parents: 0 }),
+      ev(B.id, 'entry', 1, T0, { alumnus: 0, spouse: 1, kids: 0, parents: 0 }),
+    ])
+    mount(false)
+    expect(big()).toBe('5 arrived · 83%')
+    expect(years()).toEqual(['2010 1 of 2 arrived'])
+  })
+
   it('shows parents counted at the door even when none were registered', () => {
     const A = party()
     load([A], [ev(A.id, 'entry', 3, T0, { alumnus: 1, spouse: 0, kids: 0, parents: 2 })])
@@ -498,9 +511,9 @@ describe('simple view', () => {
     click(tab('Guests'))
     click(screen.getByRole('button', { name: /^2005:/ }))
     click(screen.getByRole('switch', { name: 'Detailed view' }))
-    expect(years()).toEqual(['2015 2 of 2 arrived', '2010 5 of 6 arrived', '2005 0 of 2 arrived'])
+    expect(years()).toEqual(['2015 1 of 1 arrived', '2010 3 of 3 arrived', '2005 0 of 1 arrived'])
     click(screen.getByRole('button', { name: /^2010/ }))
-    expect([...document.querySelectorAll('.sm-parts li')].map((l) => l.textContent)).toEqual(['Tech4 of 5', 'Sci1 of 1'])
+    expect([...document.querySelectorAll('.sm-parts li')].map((l) => l.textContent)).toEqual(['Tech2 of 2', 'Sci1 of 1'])
   })
 
   it('splits Department by degree, whatever way it is written, and puts the rest and blanks in Others', () => {
