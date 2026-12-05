@@ -52,7 +52,7 @@ export function Lanes({ rows, steps }: { rows: Row[]; steps: Steps }) {
           {shown.who.length === 0 && <li className="muted">Nobody here.</li>}
         </ul>
       )}
-      <span className="t-cap muted">{(steps.securityStep ? 'A pile-up in “Cleared Security, not in” means Event check-in is slow. ' : '') + 'Tap a row for the biggest parties.'}</span>
+      <span className="t-cap muted" data-noshare>{(steps.securityStep ? 'A pile-up in “Cleared Security, not in” means Event check-in is slow. ' : '') + 'Tap a row for the biggest parties.'}</span>
     </Card>
   )
 }
