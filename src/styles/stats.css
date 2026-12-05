@@ -92,6 +92,15 @@
 
 /* Simple view */
 .st-mode{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:0 16px;min-height:44px;font-size:15px;color:var(--text2)}
+/* On only while the picture for Share is being made: no controls, no warnings about this phone, never a list of names. */
+.shooting :is(.seg,.btn,.st-seg-s,.st-filterbar,.st-alerts,.sty-names,.st-foot,[data-noshare]){display:none!important}
+.shooting .st-sticky{position:static}
+.shooting{padding-bottom:12px}
+/* A picture cannot be swiped: fit every school column across. */
+.shooting .ggrid{overflow:visible}
+.shooting .ggrid table{width:100%;table-layout:fixed;border-spacing:2px}
+.shooting .ggrid :is(th,.gc){width:100%;min-width:0}
+.shooting .ggrid :is(th.yr,td.yr){width:48px;min-width:0;padding-left:8px}
 .sm-big{margin:0 0 8px;font-size:15px;color:var(--text2)}
 .sm-big b{font-size:48px;line-height:52px;color:var(--arr);font-variant-numeric:tabular-nums;letter-spacing:-1px;margin-right:6px}
 .sm-line,.sm-year{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:4px 8px}

@@ -14,7 +14,10 @@ const h = vi.hoisted(() => ({
   role: 'admin' as 'admin' | 'staff',
   kickSync: vi.fn(),
   retryFailed: vi.fn(),
+  statsImages: vi.fn(async () => [] as File[]),
+  shareOrSave: vi.fn(async () => 'shared' as const),
 }))
+vi.mock('../lib/statsShot.ts', () => ({ statsImages: h.statsImages, shareOrSave: h.shareOrSave }))
 
 vi.mock('../lib/hooks.ts', () => ({ useRoster: () => h.roster, useSyncStatus: () => h.status, useNow: () => h.now }))
 vi.mock('../lib/prefs.ts', () => ({ prefs: { use: () => ({ lastSyncAt: h.lastSyncAt, session: { actorId: 'a', email: 'a@b.co', name: 'A', role: h.role } }) } }))
@@ -543,5 +546,21 @@ describe('simple view', () => {
     const legend = [...document.querySelectorAll('.lgd span')].map((s) => s.textContent)
     expect(legend).toHaveLength(6)
     expect(legend).not.toContain('Others')
+  })
+})
+
+describe('share', () => {
+  it('sits above the view switch and sends whichever view is showing', async () => {
+    const s = scenario()
+    load(s.parties, s.events)
+    mount(false)
+    const button = screen.getByRole('button', { name: 'Share' })
+    expect(button.compareDocumentPosition(screen.getByRole('switch', { name: 'Detailed view' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await act(async () => click(button))
+    expect(h.statsImages).toHaveBeenLastCalledWith(expect.anything(), expect.stringContaining('Homecoming 2026 · '), expect.stringMatching(/^As of [^·]+$/), expect.stringMatching(/^stats-[A-Z]+-\d{4}$/))
+    click(screen.getByRole('switch', { name: 'Detailed view' }))
+    await act(async () => click(screen.getByRole('button', { name: 'Share' })))
+    expect(h.statsImages).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.stringMatching(/· (Overview|Guests|Dinner)/), expect.anything())
+    expect(h.shareOrSave).toHaveBeenCalledTimes(2)
   })
 })

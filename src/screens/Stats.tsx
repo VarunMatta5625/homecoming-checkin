@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Screen } from '../components/layout.tsx'
 import { Banner, Btn, Empty, Icon, Seg, Switch } from '../components/ui.tsx'
@@ -18,8 +18,10 @@ import { Card, Grid, GridKey, Legend, Pair, ProgressRow, SortToggle, StackBar, t
 import { GoalBar, Lanes, Meals, Plan, Plates } from './StatsStory.tsx'
 import { FilterSheet } from './StatsFilter.tsx'
 import { SimpleStats } from './StatsSimple.tsx'
+import { ShareStats } from './ShareStats.tsx'
 
 type Tab = 'overview' | 'guests' | 'dinner'
+const TAB_NAME: Record<Tab, string> = { overview: 'Overview', guests: 'Guests', dinner: 'Dinner' }
 
 /** Kept while the app is open, so Review and back doesn't lose the view, the tab or the filter. */
 const view = createStore<{ detailed: boolean; by: SplitBy; tab: Tab; filter: Filter }>({ detailed: false, by: 'school', tab: 'overview', filter: NO_FILTER })
@@ -51,6 +53,7 @@ export function StatsScreen() {
   const [alertsOpen, setAlertsOpen] = useState(false)
   const [compact, setCompact] = useState(false)
   const [toast, setToast] = useState<{ title: string; sub: string; undo: Filter } | null>(null)
+  const shot = useRef<HTMLDivElement>(null)
 
   useEffect(() => syncWhileOpen(), [])
   useEffect(() => {
@@ -113,10 +116,20 @@ export function StatsScreen() {
           </Banner>
         </div>
       )}
+      {(!detailed || rows.length > 0) && (
+        <ShareStats
+          key={[detailed, by, tab, filter.years, filter.schools].join('|')}
+          target={shot}
+          title={'Homecoming 2026 · ' + campus.name}
+          sub={[lastSyncAt ? 'As of ' + fmtTime(lastSyncAt) : 'Not synced yet', detailed ? TAB_NAME[tab] : '', detailed && filterOn(filter) ? 'Filtered: ' + filterText(filter) : ''].filter(Boolean).join(' · ')}
+          fileName={'stats-' + campus.code + '-' + new Date(lastSyncAt ?? now).toTimeString().slice(0, 5).replace(':', '')}
+        />
+      )}
       <div className="st-mode">
         <span aria-hidden="true">Detailed view</span>
         <Switch label="Detailed view" on={detailed} onChange={(on) => { view.set({ detailed: on }); setToast(null); window.scrollTo({ top: 0 }) }} />
       </div>
+      <div ref={shot}>
       {detailed && (
         <div className="st-sticky">
           {compact ? (
@@ -210,6 +223,7 @@ export function StatsScreen() {
           {staleMin != null && !status.online ? <b style={{ color: 'var(--warn-text)' }}>Last synced {fmtTime(lastSyncAt!)}, {ago(lastSyncAt!, now)}. </b> : lastSyncAt ? 'Updated ' + fmtTime(lastSyncAt) + '. ' : 'Not synced yet. '}
           {status.pending ? plural(status.pending, 'change') + ' on this phone still syncing. ' : ''}Numbers include every phone this one has heard from.
         </p>
+      </div>
       </div>
 
       {sheet && (
@@ -308,16 +322,16 @@ function BreakdownTab({ s, all, filter, pick }: { s: Stats; all: Row[]; filter: 
           {yearsShown.map((y) => <ProgressRow key={y.year} label={String(y.year)} name={String(y.year)} t={y} onClick={() => pick({ years: [y.year] })} />)}
         </div>
         {years.length > 6 && <Btn kind="plain" onClick={() => setMoreYears(!moreYears)}>{moreYears ? 'Show fewer years' : 'Show ' + (years.length - 6) + ' more years'}</Btn>}
-        <span className="t-cap muted">{years.length} years · {yearSort === 'pct' ? 'lowest arrival first · ' : ''}tap a year to filter</span>
+        <span className="t-cap muted">{years.length} years{yearSort === 'pct' ? ' · lowest arrival first' : ''}<span data-noshare> · tap a year to filter</span></span>
       </Card>
       <Card title="By school" right={<SortToggle value={schoolSort} onChange={setSchoolSort} options={[{ value: 'size', label: 'Size' }, { value: 'pct', label: '%' }]} />}>
         <div className="stack">
           {schools.map((x) => <ProgressRow key={x.key} wide label={x.key ? schoolShort(x.key) : 'No school'} name={x.key ? schoolShort(x.key) : 'No school'} t={x} onClick={() => pick({ schools: [x.key] })} />)}
         </div>
-        <span className="t-cap muted">Tap a school to filter</span>
+        <span className="t-cap muted" data-noshare>Tap a school to filter</span>
       </Card>
-      <Card title="Year × school" sub={gridSchools.length > 6 ? 'Swipe for ' + (gridSchools.length - 6) + ' more' : undefined}>
-        <span className="t-sub muted" style={{ marginTop: -6 }}>Share of each group that has arrived. Tap a cell to filter to it.</span>
+      <Card title="Year × school" sub={gridSchools.length > 6 ? <span data-noshare>{'Swipe for ' + (gridSchools.length - 6) + ' more'}</span> : undefined}>
+        <span className="t-sub muted" style={{ marginTop: -6 }}>Share of each group that has arrived.<span data-noshare> Tap a cell to filter to it.</span></span>
         <Grid data={{ years: gridYears, schools: gridSchools, cell: grid.cell }} selected={sel} onPick={(y, sc) => pick({ years: [y], schools: [sc] })} />
         {grid.years.length > 6 && <Btn kind="plain" onClick={() => setMoreGrid(!moreGrid)}>{moreGrid ? 'Show fewer years' : 'Show all ' + grid.years.length + ' years'}</Btn>}
         <GridKey />
