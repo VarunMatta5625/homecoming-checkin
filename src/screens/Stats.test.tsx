@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Roster, SyncStatus } from '../lib/hooks.ts'
-import { ev, MIN, party, resetIds, rosterOf, T0 } from '../test/fixtures.ts'
+import { ev, MIN, party, resetIds, rosterOf, T0, voidOf } from '../test/fixtures.ts'
 import type { Party, ScanEvent } from '../lib/types.ts'
 
 const h = vi.hoisted(() => ({
@@ -546,6 +546,115 @@ describe('simple view', () => {
     const legend = [...document.querySelectorAll('.lgd span')].map((s) => s.textContent)
     expect(legend).toHaveLength(6)
     expect(legend).not.toContain('Others')
+  })
+})
+
+describe('batch-year heatmap', () => {
+  const cell = (year: number) => screen.getByLabelText(new RegExp('^Batch ' + year + ':'))
+  const names = () => [...document.querySelectorAll('.hm-c')].map((c) => c.getAttribute('aria-label'))
+  const alumnus = { alumnus: 1, spouse: 0, kids: 0, parents: 0 }
+
+  it('sits between the totals and the year bars, in the simple view only', () => {
+    const s = scenario()
+    load(s.parties, s.events)
+    mount(false)
+    expect([...document.querySelectorAll('.st-card h3')].map((h3) => h3.textContent)).toEqual(['Who has arrived', 'Arrived, by batch year', 'Year × school'])
+    click(screen.getByRole('switch', { name: 'Detailed view' }))
+    expect(document.querySelector('.hm')).toBeNull()
+  })
+
+  it('counts alumni at Event check-in only: no family, no other stage, nothing undone, on-spot included', () => {
+    const family = party({ spouse: 'yes', children: 2 })
+    const onSpot = party({ source: 'onspot' })
+    const undone = party()
+    const elsewhere = party()
+    const wrong = ev(undone.id, 'entry', 1, T0, alumnus)
+    load([family, onSpot, undone, elsewhere], [
+      ev(family.id, 'entry', 4, T0, { alumnus: 1, spouse: 1, kids: 2, parents: 0 }),
+      ev(onSpot.id, 'entry', 1, T0, alumnus),
+      wrong,
+      voidOf(wrong, T0 + MIN),
+      ev(elsewhere.id, 'security', 1, T0, alumnus),
+    ])
+    mount(false)
+    expect(cell(2010).textContent).toBe('2')
+    expect(cell(2010).getAttribute('aria-label')).toBe('Batch 2010: 2 of 4 alumni arrived')
+  })
+
+  it('takes its rows from the guest list, hatching empty years inside the range and leaving the rest blank', () => {
+    load([party({ batchYear: 1998 }), party({ batchYear: 2026 })], [])
+    mount(false)
+    expect([...document.querySelectorAll('.hm-lbl:not(.hm-digit)')].map((l) => l.textContent)).toEqual(['1990s', '2000s', '2010s', '2020s'])
+    expect(names()).toHaveLength(2026 - 1998 + 1)
+    expect(names()[0]).toBe('Batch 1998: 0 of 1 alumni arrived')
+    expect(names().at(-1)).toBe('Batch 2026: 0 of 1 alumni arrived')
+    expect(cell(2005).getAttribute('aria-label')).toBe('Batch 2005: no alumni registered')
+    expect(cell(2005).tagName).toBe('SPAN')
+  })
+
+  it('shows plain zeros and no colour bar before anyone has arrived', () => {
+    load([party(), party({ batchYear: 2012 })], [])
+    mount(false)
+    expect(cell(2010).className).toBe('hm-c hm0')
+    expect(screen.getByText('No alumni have arrived yet.')).toBeTruthy()
+    expect(document.querySelector('.hm-key')).toBeNull()
+    expect(document.body.innerHTML).not.toContain('NaN')
+  })
+
+  it('gives the busiest year the darkest shade; a single arrival looks like none and the number tells them apart', () => {
+    const busy = Array.from({ length: 40 }, () => party({ batchYear: 2010 }))
+    const one = party({ batchYear: 2011 })
+    const none = party({ batchYear: 2012 })
+    load([...busy, one, none], [...busy, one].map((p) => ev(p.id, 'entry', 1, T0, alumnus)))
+    mount(false)
+    expect(cell(2010).className).toBe('hm-c q5')
+    expect(cell(2012).className).toBe('hm-c hm0')
+    expect(cell(2011).className).toBe('hm-c hm0')
+    expect(cell(2011).textContent).toBe('1')
+    expect([...document.querySelectorAll('.hm-key span')].map((s) => s.textContent)).toEqual(['0', '10', '20', '30', '40'])
+  })
+
+  it('never blends the two steps where the text colour flips, so numbers stay readable', () => {
+    const counts = [100, 48, 52]
+    const parties = counts.flatMap((n, i) => Array.from({ length: n }, () => party({ batchYear: 2010 + i })))
+    load(parties, parties.map((p) => ev(p.id, 'entry', 1, T0, alumnus)))
+    mount(false)
+    // 48 and 52 of 100 fall either side of halfway between the second and third steps.
+    expect(cell(2011).className).toBe('hm-c q2')
+    expect(cell(2012).className).toBe('hm-c q3')
+    for (const year of [2011, 2012]) expect((cell(year) as HTMLElement).style.background).not.toMatch(/(?<!\d)([1-9]\d?)%/)
+  })
+
+  it('shows only the two ends of the colour bar for small numbers', () => {
+    const p = party()
+    load([p], [ev(p.id, 'entry', 1, T0, alumnus)])
+    mount(false)
+    expect([...document.querySelectorAll('.hm-key span')].map((s) => s.textContent)).toEqual(['0', '1'])
+  })
+
+  it('shows a year’s numbers on tap and hides them on a second tap', () => {
+    const s = scenario()
+    load(s.parties, s.events)
+    mount(false)
+    expect(document.querySelector('.hm-detail')).toBeNull()
+    click(cell(2010))
+    expect(document.querySelector('.hm-detail')!.textContent).toBe('2010: 3 of 3 alumni arrived')
+    expect(cell(2010).getAttribute('aria-pressed')).toBe('true')
+    click(cell(2005))
+    expect(document.querySelector('.hm-detail')!.textContent).toBe('2005: 0 of 1 alumni arrived')
+    click(cell(2005))
+    expect(document.querySelector('.hm-detail')).toBeNull()
+  })
+
+  it('stays in the shared picture, without the tap hint or the tapped detail', () => {
+    const s = scenario()
+    load(s.parties, s.events)
+    mount(false)
+    click(cell(2010))
+    const hidden = '.seg,.btn,.st-seg-s,[data-noshare]'
+    expect(cell(2010).closest(hidden)).toBeNull()
+    expect(screen.getByText('Tap a square for its numbers.').closest(hidden)).toBeTruthy()
+    expect(document.querySelector('.hm-detail')!.closest(hidden)).toBeTruthy()
   })
 })
 
