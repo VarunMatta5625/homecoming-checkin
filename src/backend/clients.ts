@@ -37,7 +37,9 @@ export function hub(): SupabaseClient {
 export function campusClient(c: CampusConn): SupabaseClient {
   let cl = campusClients.get(c.code)
   if (!cl) {
-    cl = createClient(c.url, c.key, { accessToken: async () => (await hub().auth.getSession()).data.session?.access_token ?? null })
+    // One project per campus, or one shared project with a schema per campus: then only the schema tells them apart.
+    // The cast only quiets the types: none are generated, and every campus has the same tables.
+    cl = createClient(c.url, c.key, { db: { schema: (c.schema ?? 'public') as 'public' }, accessToken: async () => (await hub().auth.getSession()).data.session?.access_token ?? null })
     campusClients.set(c.code, cl)
   }
   return cl
