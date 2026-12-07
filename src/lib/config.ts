@@ -9,8 +9,10 @@ export interface CampusConn {
   name: string
   url: string
   key: string
+  /** The database schema holding this campus, when the campuses share one project. Absent: the project's public schema. */
+  schema?: string
 }
-/** VITE_CAMPUSES is a JSON list of { code, name, url, key }. URLs and publishable keys are public values. */
+/** VITE_CAMPUSES is a JSON list of { code, name, url, key, schema? }. URLs and publishable keys are public values. */
 function readCampuses(): CampusConn[] {
   try {
     const raw = JSON.parse(import.meta.env.VITE_CAMPUSES ?? '[]') as Partial<CampusConn>[]
