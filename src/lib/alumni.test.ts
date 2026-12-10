@@ -150,6 +150,18 @@ describe('the copy on the phone', () => {
     await going
     expect(await stored()).toBeUndefined()
   })
+  it('is downloaded again when asked, and the old copy stays if that fails', async () => {
+    await openAlumni()
+    fetchAlumni.mockRejectedValueOnce(new Error('no signal'))
+    await refreshAlumni(true)
+    expect(alumniStore.get()).toMatchObject({ status: 'ready', error: 'no signal' })
+    expect(alumniStore.get().list).toHaveLength(3)
+    expect(await alumniDb.list.get('list')).toMatchObject({ rows: { length: 3 } })
+    fetchAlumni.mockResolvedValue(rows.slice(0, 2))
+    await refreshAlumni(true)
+    expect(alumniStore.get()).toMatchObject({ status: 'ready', error: null })
+    expect(alumniStore.get().list).toHaveLength(2)
+  })
   it('after a failure says why, waits before trying again, and Try again does not wait', async () => {
     fetchAlumni.mockRejectedValue(new Error('no signal'))
     await refreshAlumni()

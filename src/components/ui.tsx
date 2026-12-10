@@ -4,6 +4,7 @@ import { EVENT_NAME } from '../lib/config.ts'
 import { useLayer } from '../lib/layers.ts'
 import { useSheetDrag } from '../lib/sheetDrag.ts'
 import { mmss, parkingLabel } from '../lib/format.ts'
+import { ui } from '../lib/ui.ts'
 import type { SyncStatus } from '../lib/hooks.ts'
 import type { Parking } from '../lib/types.ts'
 import { SPRITE, type IconName } from './sprite.ts'
@@ -151,10 +152,10 @@ export function SyncPill({ status, cam }: { status: SyncStatus; cam?: boolean })
     icon = 'refresh'
   }
   return (
-    <span className={'pill ' + cls + (cam ? ' cam' : '') + (cam && !online ? ' off' : '')} role="status">
+    <button type="button" className={'pill ' + cls + (cam ? ' cam' : '') + (cam && !online ? ' off' : '')} aria-label={label + '. Refresh all data'} onClick={() => ui.set({ refresh: true })}>
       {icon ? <Icon name={icon} size="s" className={cls === 'syncing' ? 'spin' : undefined} /> : <span className="dot" />}
-      {label}
-    </span>
+      <span role="status">{label}</span>
+    </button>
   )
 }
 

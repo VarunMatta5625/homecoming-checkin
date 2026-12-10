@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, type ComponentType, type LazyExoticComponent } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AccountSheet } from './components/AccountSheet.tsx'
+import { RefreshSheet } from './components/RefreshSheet.tsx'
 import { TabBar } from './components/layout.tsx'
 import { Sprite } from './components/ui.tsx'
 import type { AdminPath } from './lib/adminPages.ts'
@@ -47,7 +48,7 @@ export default function App() {
 
 function Shell() {
   const role = prefs.use().session
-  const { account } = ui.use()
+  const { account, refresh } = ui.use()
   const admin = hasRole(role, 'admin')
   // Staff only look: Stats and the alumni directory.
   if (isViewer(role)) {
@@ -62,6 +63,7 @@ function Shell() {
         </Suspense>
         <TabBar />
         {account && <AccountSheet />}
+        {refresh && <RefreshSheet />}
       </>
     )
   }
@@ -85,6 +87,7 @@ function Shell() {
       </Suspense>
       <TabBar />
       {account && <AccountSheet />}
+      {refresh && <RefreshSheet />}
     </>
   )
 }
