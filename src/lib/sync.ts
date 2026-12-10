@@ -1,5 +1,6 @@
 import { backend } from '../backend/index.ts'
-import { expireAlumni, refreshAlumni } from './alumni.ts'
+import { alumniStore, expireAlumni, refreshAlumni } from './alumni.ts'
+import type { Cursors } from '../backend/types.ts'
 import { APP_VERSION } from './config.ts'
 import { db, finishWipe } from './db.ts'
 import { DEFAULT_CAMPUS, getCampus, setCampus } from './campus.ts'
@@ -66,29 +67,34 @@ export async function checkOnline() {
   return online
 }
 
-let pulling = false
+/** Fetch everything that changed after `from` and keep it. From zero, that is every guest and scan. */
+async function bringIn(from: Cursors) {
+  const snap = await backend.fetchChanges!(from)
+  // The person may have signed out while the request was in flight: never write after the wipe.
+  if (!prefs.get().session || prefs.get().wipePending) return
+  if (snap.parties.length || snap.events.length) {
+    await db.transaction('rw', db.parties, db.events, async () => {
+      await db.parties.bulkPut(snap.parties)
+      await db.events.bulkPut(snap.events)
+    })
+  }
+  if (snap.cursors) prefs.set({ partyCursor: snap.cursors.party, eventCursor: snap.cursors.event, lastSyncAt: Date.now() })
+  // The server answered: this account works again (an admin switched it back on).
+  if (prefs.get().accessRemoved) prefs.set({ accessRemoved: false })
+}
+
+/** One download of guests and scans at a time, so an older answer never lands on top of a newer one. */
+let pulling: Promise<void> | null = null
+const startPull = (from: Cursors) => (pulling = bringIn(from).finally(() => (pulling = null)))
+
 /** Bring in what other phones did (live mode). Safe to fail: the next cycle tries again. */
 async function pull() {
   const p = prefs.get()
   if (!backend.fetchChanges || pulling || p.wipePending || !p.session || !p.rosterAt) return
-  pulling = true
   try {
-    const snap = await backend.fetchChanges({ party: p.partyCursor, event: p.eventCursor })
-    // The person may have signed out while the request was in flight: never write after the wipe.
-    if (!prefs.get().session || prefs.get().wipePending) return
-    if (snap.parties.length || snap.events.length) {
-      await db.transaction('rw', db.parties, db.events, async () => {
-        await db.parties.bulkPut(snap.parties)
-        await db.events.bulkPut(snap.events)
-      })
-    }
-    if (snap.cursors) prefs.set({ partyCursor: snap.cursors.party, eventCursor: snap.cursors.event, lastSyncAt: Date.now() })
-    // The server answered: this account works again (an admin switched it back on).
-    if (prefs.get().accessRemoved) prefs.set({ accessRemoved: false })
+    await startPull({ party: p.partyCursor, event: p.eventCursor })
   } catch {
     /* offline or session ended */
-  } finally {
-    pulling = false
   }
 }
 
@@ -168,6 +174,38 @@ function onCampusChosen(code: string | null) {
   campusAt = 0
   countersAt = 0
   void checkOnline()
+}
+
+let refreshing: Promise<void> | null = null
+/**
+ * The person tapped the sync pill and asked for everything again. Unsent changes go first, and nothing saved on the phone
+ * is dropped before its replacement has arrived. Throws, in words for the screen, when something could not be fetched.
+ */
+export function refreshAll() {
+  return (refreshing ??= everything().finally(() => (refreshing = null)))
+}
+
+async function everything() {
+  if (prefs.get().sessionExpired) throw new Error('Your session ended. Sign in again, then refresh.')
+  const online = await backend.ping()
+  net.set({ online })
+  if (!online) throw new Error('No signal. Nothing changed. Try again when this phone is online.')
+  await flush()
+  if (await sessionReplaced()) return
+  // A full download would put the server's older copy of a guest over a change that has not reached it.
+  if (await db.outbox.filter((i) => !i.lastError).count()) throw new Error('Some changes are still waiting to send. Try again in a moment.')
+  campusAt = 0
+  countersAt = 0
+  await Promise.all([refreshCampus(), refreshCounters()])
+  if (backend.fetchChanges) {
+    while (pulling) await pulling.catch(() => {})
+    await startPull({ party: 0, event: 0 }).catch(() => {
+      throw new Error('The guest list could not be downloaded. What was on this phone is still here.')
+    })
+  }
+  await refreshAlumni(true)
+  const alumni = alumniStore.get().error
+  if (alumni) throw new Error('Guests and scans are up to date, but the alumni list is not: ' + alumni)
 }
 
 /** Retry items the server rejected earlier. */

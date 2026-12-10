@@ -124,7 +124,7 @@ export function prefillFrom(a: Alumnus, campus: Pick<Campus, 'schools' | 'minBat
 
 /** Counts up on every wipe, so a download that was under way does not write its rows back. */
 let generation = 0
-let busy = false
+let running: Promise<void> | null = null
 let failedAt = 0
 
 export async function wipeAlumni() {
@@ -167,14 +167,26 @@ export async function expireAlumni() {
   await saved()
 }
 
-/** Downloads the list when this phone has none. Never throws and never holds anything else up. */
+/**
+ * Downloads the list when this phone has none; `force` downloads it again, keeping the saved copy until the new one has
+ * arrived. Never throws (a failure is left in the store's `error`) and never holds anything else up.
+ */
 export async function refreshAlumni(force = false) {
+  // One at a time. A forced one waits its turn: the one under way may only be finding a saved copy.
+  while (running) {
+    if (!force) return
+    await running
+  }
+  running = download(force).finally(() => (running = null))
+  await running
+}
+
+async function download(force: boolean) {
   const who = holder()
-  if (!who || !prefs.get().rosterAt || !backend.fetchAlumni || busy) return
+  if (!who || !prefs.get().rosterAt || !backend.fetchAlumni) return
   if (!force && Date.now() - failedAt < RETRY_MS) return
-  busy = true
   try {
-    if (await saved()) return
+    if ((await saved()) && !force) return
     const started = generation
     alumniStore.set({ status: 'loading', fetched: 0, error: null })
     const rows = await backend.fetchAlumni((fetched) => started === generation && alumniStore.set({ fetched }))
@@ -186,9 +198,10 @@ export async function refreshAlumni(force = false) {
     alumniStore.set({ status: 'ready', error: null, list: alumniStore.get().list ? prepare(rows) : null })
   } catch (e) {
     failedAt = Date.now()
-    alumniStore.set({ status: 'error', error: e instanceof Error ? e.message : 'The download failed' })
-  } finally {
-    busy = false
+    const error = e instanceof Error ? e.message : 'The download failed'
+    // A copy that is still good stays on screen; only a phone with nothing shows the failure there.
+    const kept = (await alumniDb.list.get('meta')) !== undefined
+    alumniStore.set({ status: !kept ? 'error' : alumniStore.get().list ? 'ready' : 'idle', error })
   }
 }
 
