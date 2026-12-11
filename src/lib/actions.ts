@@ -150,6 +150,9 @@ export interface RegisterInput {
   spouse: Ynm
   children: number
   parents: number
+  /** Siblings are not on the guest list: they are counted with the check-in this registration records, so a volunteer gives a reason. */
+  siblings?: number
+  reason?: string
   parking: Parking
   duplicateOf: string | null
 }
@@ -192,7 +195,11 @@ export async function registerOnSpot(input: RegisterInput) {
   const contact: PartyContact = { mobile: '+91' + mobile, email: input.email.trim() || null }
   // Registered on the spot at the first stage. Where that is Event check-in, everyone on the form is checked in with it.
   // Where Verification or Security comes first, registering records no check-in: that stage does it as its own step.
-  const entry = getCampus().securityStep ? null : passOf(party.id, 'entry', registeredKinds(party), 'search')
+  const session = prefs.get().session
+  const siblings = getCampus().securityStep ? 0 : Math.min(input.siblings ?? 0, doorLimitOf(session).siblings)
+  const why = input.reason?.trim()
+  if (siblings > 0 && !hasRole(session, 'admin') && !why) throw new Error('Pick a reason for adding people above the guest list')
+  const entry = getCampus().securityStep ? null : passOf(party.id, 'entry', { ...registeredKinds(party), siblings }, 'search', siblings > 0 && !hasRole(session, 'admin') ? why : undefined)
   await commit(entry ? [entry] : [], { party, contact })
   return { party, entry }
 }

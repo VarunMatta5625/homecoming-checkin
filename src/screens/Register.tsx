@@ -2,18 +2,20 @@ import { useEffect, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Qr } from '../components/Qr.tsx'
 import { Screen } from '../components/layout.tsx'
-import { ActionSheet, Btn, Chip, Group, Icon, ParkingChip, Seg, Sheet, Stepper, Banner } from '../components/ui.tsx'
+import { ActionSheet, Btn, Chip, Group, Icon, ParkingChip, RadioList, Seg, Sheet, Stepper, Banner } from '../components/ui.tsx'
 import { Wheel } from '../components/Wheel.tsx'
 import { WhatsAppPass } from '../components/WhatsAppPass.tsx'
 import { getCampus, useCampus } from '../lib/campus.ts'
 import { useRegistration } from '../lib/counters.ts'
-import { MAX_PARENTS, REGISTER_MAX_KIDS } from '../lib/config.ts'
-import { STAGE_LABEL, stagesOf } from '../lib/stage.ts'
+import { MAX_PARENTS, REASONS_RAISE, REGISTER_MAX_KIDS } from '../lib/config.ts'
+import { doorLimitOf, STAGE_LABEL, stagesOf } from '../lib/stage.ts'
 import { findPossibleDuplicate, registerOnSpot } from '../lib/actions.ts'
 import { firstName, fmtTime, mobileDigits, partyDesc } from '../lib/format.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
 import { qrPayload } from '../lib/ids.ts'
 import { leaveLayers } from '../lib/layers.ts'
+import { prefs } from '../lib/prefs.ts'
+import { hasRole } from '../lib/types.ts'
 import type { Parking, Party, Ynm } from '../lib/types.ts'
 
 export interface Form {
@@ -26,9 +28,11 @@ export interface Form {
   spouse: Ynm
   children: number
   parents: number
+  /** Counted with the check-in this registration records (not on the guest list). */
+  siblings: number
   parking: Parking
 }
-const EMPTY: Form = { name: '', mobile: '', email: '', batchYear: null, school: null, course: '', spouse: 'no', children: 0, parents: 0, parking: 'none' }
+const EMPTY: Form = { name: '', mobile: '', email: '', batchYear: null, school: null, course: '', spouse: 'no', children: 0, parents: 0, siblings: 0, parking: 'none' }
 const yearsOf = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i)
 
 type Errors = Partial<Record<'name' | 'mobile' | 'email' | 'batchYear' | 'school' | 'course', string>>
@@ -59,7 +63,9 @@ export function RegisterScreen() {
   const [discard, setDiscard] = useState(false)
   const [busy, setBusy] = useState(false)
   /** The full mobile stays in memory only, for the WhatsApp button on this one screen. */
-  const [pass, setPass] = useState<{ party: Party; mobile: string; at: number | null; offline: boolean } | null>(null)
+  const [pass, setPass] = useState<{ party: Party; mobile: string; at: number | null; offline: boolean; siblings: number } | null>(null)
+  const [reason, setReason] = useState<string | null>(null)
+  const { session } = prefs.use()
   const status = useSyncStatus()
   const navigate = useNavigate()
   const { allowed } = useRegistration()
@@ -70,7 +76,10 @@ export function RegisterScreen() {
     if (tried) setErrors(validate(next, campus.minBatchYear, campus.maxBatchYear))
   }
   const dirty = JSON.stringify(form) !== JSON.stringify(EMPTY)
-  const size = 1 + (form.spouse === 'no' ? 0 : 1) + form.children + form.parents
+  const size = 1 + (form.spouse === 'no' ? 0 : 1) + form.children + form.parents + form.siblings
+  // Registering records a check-in only where Event check-in is the first stage; siblings are counted with it.
+  const siblingsOk = !campus.securityStep
+  const needReason = siblingsOk && form.siblings > 0 && !hasRole(session, 'admin')
 
   const create = async (duplicateOf: string | null) => {
     if (busy) return
@@ -87,11 +96,13 @@ export function RegisterScreen() {
         spouse: form.spouse,
         children: form.children,
         parents: form.parents,
+        siblings: siblingsOk ? form.siblings : 0,
+        reason: needReason ? reason ?? undefined : undefined,
         parking: form.parking,
         duplicateOf,
       })
       setDup(null)
-      setPass({ party, mobile: mobileDigits(form.mobile), at: entry?.clientAt ?? null, offline })
+      setPass({ party, mobile: mobileDigits(form.mobile), at: entry?.clientAt ?? null, offline, siblings: siblingsOk ? form.siblings : 0 })
     } finally {
       setBusy(false)
     }
@@ -101,7 +112,7 @@ export function RegisterScreen() {
     const e = validate(form, campus.minBatchYear, campus.maxBatchYear)
     setTried(true)
     setErrors(e)
-    if (Object.keys(e).length) return
+    if (Object.keys(e).length || (needReason && !reason)) return
     const hit = await findPossibleDuplicate(form.mobile, form.name, form.batchYear!)
     if (hit) setDup(hit)
     else await create(null)
@@ -109,7 +120,7 @@ export function RegisterScreen() {
 
   // New guests are registered where guests first come in. A phone at another counter goes back to scanning.
   if (!allowed && !pass) return <Navigate to="/scan" replace />
-  if (pass) return <PassView party={pass.party} mobile={pass.mobile} at={pass.at} offline={pass.offline} onAgain={() => { setPass(null); setForm(EMPTY); setErrors({}); setTried(false) }} />
+  if (pass) return <PassView party={pass.party} mobile={pass.mobile} at={pass.at} offline={pass.offline} siblings={pass.siblings} onAgain={() => { setPass(null); setForm(EMPTY); setReason(null); setErrors({}); setTried(false) }} />
 
   const errCount = Object.keys(errors).length
   const err = (k: keyof Errors) => errors[k] && <div className="err-msg"><Icon name="alert" size="s" />{errors[k]}</div>
@@ -177,7 +188,18 @@ export function RegisterScreen() {
             <span className="grow">Parents</span>
             <Stepper value={form.parents} min={0} max={MAX_PARENTS} onChange={(n) => set('parents', n)} label="Parents" />
           </div>
+          {siblingsOk && (
+            <div className="cell">
+              <span className="grow">Siblings</span>
+              <Stepper value={form.siblings} min={0} max={doorLimitOf(session).siblings} onChange={(n) => set('siblings', n)} label="Siblings" />
+            </div>
+          )}
         </Group>
+        {needReason && (
+          <Group header="Why siblings? · required" style={{ marginTop: 20 }}>
+            <RadioList label="Reason" options={REASONS_RAISE} value={reason} onChange={setReason} />
+          </Group>
+        )}
 
         <Group header="Parking" style={{ marginTop: 20 }} footer={'Party of ' + size + (form.spouse === 'maybe' ? ' (spouse: Maybe)' : '') + '. One QR for everyone.'}>
           <div className="cell" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
@@ -186,7 +208,7 @@ export function RegisterScreen() {
         </Group>
         <div className="cta-space" />
         <div className="sticky-cta">
-          <Btn type="submit" icon="qr" disabled={busy}>Create pass</Btn>
+          <Btn type="submit" icon="qr" disabled={busy || (needReason && !reason)}>Create pass</Btn>
         </div>
       </form>
 
@@ -242,7 +264,7 @@ function YearSheet({ years, current, onPick, onClose }: { years: number[]; curre
   )
 }
 
-function PassView({ party, mobile, at, offline, onAgain }: { party: Party; mobile: string; at: number | null; offline: boolean; onAgain: () => void }) {
+function PassView({ party, mobile, at, offline, siblings, onAgain }: { party: Party; mobile: string; at: number | null; offline: boolean; siblings: number; onAgain: () => void }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
@@ -281,10 +303,10 @@ function PassView({ party, mobile, at, offline, onAgain }: { party: Party; mobil
           <span style={{ fontSize: 26, fontWeight: 700, letterSpacing: 3 }}>{party.passCode}</span>
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
-          <Chip icon="users">Party of {party.partySize}</Chip>
+          <Chip icon="users">Party of {party.partySize + siblings}</Chip>
           <ParkingChip parking={party.parking} />
         </div>
-        <span className="t-cap muted center">{partyDesc(party.spouse, party.children, party.parents)}</span>
+        <span className="t-cap muted center">{partyDesc(party.spouse, party.children, party.parents, siblings)}</span>
       </div>
       {offline && (
         <div style={{ marginTop: 16 }}>
