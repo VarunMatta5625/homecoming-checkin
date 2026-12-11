@@ -11,6 +11,7 @@ import { counterLabel } from '../lib/counters.ts'
 import { db } from '../lib/db.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
 import { plural } from '../lib/format.ts'
+import { backCameras, pickCamera } from '../lib/camera.ts'
 import { getCampus, useCampus } from '../lib/campus.ts'
 import { normalizeCode, parseQr, qrPayload } from '../lib/ids.ts'
 import { leaveLayers } from '../lib/layers.ts'
@@ -18,6 +19,8 @@ import { prefs } from '../lib/prefs.ts'
 import { ui } from '../lib/ui.ts'
 
 type Cam = 'starting' | 'on' | 'blocked' | 'none'
+
+const shownCamera = (video: HTMLVideoElement) => (video.srcObject as MediaStream | null)?.getVideoTracks()[0]?.getSettings().deviceId
 
 export function ScanScreen() {
   const p = prefs.use()
@@ -47,6 +50,10 @@ export function ScanScreen() {
   const asked = p.cameraAsked || granted
   const [canTorch, setCanTorch] = useState(false)
   const [torch, setTorch] = useState(false)
+  // Which of the phone's back cameras is showing, for the switch button.
+  const [lens, setLens] = useState({ at: 0, of: 0 })
+  // Raised after a failed switch, to start the camera again from scratch.
+  const [attempt, setAttempt] = useState(0)
   const [flow, setFlow] = useState<Flow | null>(null)
   const [codeOpen, setCodeOpen] = useState(false)
   const sheetOpen = useRef(false)
@@ -75,36 +82,79 @@ export function ScanScreen() {
   useEffect(() => {
     if (!wantCam) return
     setCam('starting')
+    setTorch(false)
     const video = videoRef.current
     if (!video) return
     let dead = false
-    const scanner = new QrScanner(video, (r) => onDecode(r.data), { preferredCamera: 'environment', maxScansPerSecond: 12, returnDetailedScanResult: true, highlightScanRegion: false, highlightCodeOutline: false, onDecodeError: () => {} })
-    scannerRef.current = scanner
-    scanner
-      .start()
-      .then(async () => {
-        if (dead) return
-        setCam('on')
-        setCanTorch(await scanner.hasFlash().catch(() => false))
-      })
-      .catch((e: unknown) => {
-        if (dead) return
-        setCam(/denied|notallowed|permission/i.test(String(e)) ? 'blocked' : 'none')
-      })
+    let scanner: QrScanner | null = null
+    const run = async () => {
+      // Camera names are readable only once permission is granted; before that this is empty.
+      const known = pickCamera(await backCameras(), prefs.get().cameraId)
+      if (dead) return
+      const s = new QrScanner(video, (r) => onDecode(r.data), { preferredCamera: known ?? 'environment', maxScansPerSecond: 12, returnDetailedScanResult: true, highlightScanRegion: false, highlightCodeOutline: false, onDecodeError: () => {} })
+      scanner = scannerRef.current = s
+      await s.start()
+      // First start on a phone: switch now that the names are readable.
+      const back = await backCameras()
+      const want = known ? null : pickCamera(back, prefs.get().cameraId)
+      if (dead) return
+      if (want && shownCamera(video) !== want) await s.setCamera(want)
+      if (dead) return
+      setLens({ at: back.indexOf(shownCamera(video) ?? ''), of: back.length })
+      if (dead) return
+      setCam('on')
+      const flash = await s.hasFlash().catch(() => false)
+      if (!dead) setCanTorch(flash)
+    }
+    run().catch((e: unknown) => {
+      if (dead) return
+      setCam(/denied|notallowed|permission/i.test(String(e)) ? 'blocked' : 'none')
+    })
     return () => {
       dead = true
       scannerRef.current = null
-      scanner.stop()
-      scanner.destroy()
+      // Release the camera at once, so a restart can open it.
+      void scanner?.pause(true)
+      scanner?.destroy()
     }
-  }, [wantCam, onDecode])
+  }, [wantCam, onDecode, p.cameraSwitch, attempt])
 
+  // Two camera restarts at once can leave a camera open and busy.
+  const switching = useRef(false)
   const toggleTorch = async () => {
+    // Turning the torch off reopens the camera, so it shares the switch's lock.
+    if (switching.current) return
+    switching.current = true
     try {
       await scannerRef.current?.toggleFlash()
       setTorch(scannerRef.current?.isFlashOn() ?? false)
     } catch {
       setCanTorch(false)
+    } finally {
+      switching.current = false
+    }
+  }
+
+  const switchCamera = async () => {
+    const s = scannerRef.current
+    const video = videoRef.current
+    if (switching.current || !s || !video) return
+    switching.current = true
+    try {
+      const back = await backCameras()
+      const next = back[(back.indexOf(shownCamera(video) ?? '') + 1) % back.length]
+      if (!next) return
+      await s.setCamera(next)
+      prefs.set({ cameraId: next })
+      setLens({ at: back.indexOf(next), of: back.length })
+      setTorch(s.isFlashOn())
+      setCanTorch(await s.hasFlash().catch(() => false))
+    } catch {
+      // That camera would not open: go back to the main one.
+      prefs.set({ cameraId: null })
+      setAttempt((n) => n + 1)
+    } finally {
+      switching.current = false
     }
   }
 
@@ -112,7 +162,7 @@ export function ScanScreen() {
 
   return (
     <div className="scan">
-      {wantCam && <video ref={videoRef} muted playsInline aria-hidden="true" />}
+      {wantCam && <video key={`${p.cameraSwitch}-${attempt}`} ref={videoRef} muted playsInline aria-hidden="true" />}
 
       <div className="scan-top">
         <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -185,7 +235,13 @@ export function ScanScreen() {
           <Icon name="keyboard" size="m" />
           Enter code instead
         </button>
-        <span style={{ width: 56 }} />
+        {p.cameraSwitch && lens.of > 1 ? (
+          <button type="button" className="cambtn" aria-label={`Switch camera, now ${lens.at + 1} of ${lens.of}`} onClick={switchCamera}>
+            {lens.at + 1}/{lens.of}
+          </button>
+        ) : (
+          <span style={{ width: 56 }} />
+        )}
       </div>
 
       <ActionToast lift hidden={!!flow || codeOpen} />

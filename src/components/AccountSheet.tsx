@@ -111,6 +111,15 @@ export function AccountSheet() {
           )}
         </Group>
 
+        {!isViewer(s) && (
+          <Group header="Camera" footer="Shows a button on Scan to try the phone’s other back cameras.">
+            <div className="cell">
+              <span className="grow">Switch camera</span>
+              <Switch on={p.cameraSwitch} onChange={(cameraSwitch) => prefs.set({ cameraSwitch, cameraId: null })} label="Switch camera" />
+            </div>
+          </Group>
+        )}
+
         <Group header="Appearance">
           <div className="cell" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
             <Seg label="Theme" value={p.theme} onChange={(theme) => { prefs.set({ theme }); applyAppearance() }} options={[{ value: 'auto', label: 'Auto' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
