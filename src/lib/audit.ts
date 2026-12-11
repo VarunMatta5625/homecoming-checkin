@@ -29,7 +29,7 @@ export function auditLine(e: AuditEntry, counterName: (code: string) => string =
   const x = e.extra
   switch (e.kind) {
     case 'checkin': {
-      const k = { alumnus: Number(x.alumnus ?? 0), spouse: Number(x.spouse ?? 0), kids: Number(x.kids ?? 0), parents: Number(x.parents ?? 0) }
+      const k = { alumnus: Number(x.alumnus ?? 0), spouse: Number(x.spouse ?? 0), kids: Number(x.kids ?? 0), parents: Number(x.parents ?? 0), siblings: Number(x.siblings ?? 0) }
       const who_ = describeKinds(k) // empty for a line from before the kinds were recorded
       return {
         icon: 'login',

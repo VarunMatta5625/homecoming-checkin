@@ -9,7 +9,7 @@ beforeEach(resetIds)
 const NONE = { verificationStep: false, securityStep: false }
 const SEC = { verificationStep: false, securityStep: true }
 const row = (p: Party, events: ScanEvent[] = []): Row => ({ party: p, st: partyState(p, events) })
-const K = (alumnus: number, spouse: number, kids: number, parents = 0) => ({ alumnus, spouse, kids, parents })
+const K = (alumnus: number, spouse: number, kids: number, parents = 0, siblings = 0) => ({ alumnus, spouse, kids, parents, siblings })
 
 describe('lanes', () => {
   it('puts each person in one lane between the door and dinner', () => {

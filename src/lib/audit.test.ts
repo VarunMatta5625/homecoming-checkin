@@ -9,6 +9,10 @@ describe('auditLine', () => {
     const l = auditLine(entry('checkin', { subject: 'Priya Raghavan', reason: 'Guest brought family', extra: { qty: 6, counter: 'GATE-2', alumnus: 1, spouse: 1, kids: 3, parents: 1 } }), (c) => 'Gate desk ' + c.slice(-1))
     expect(l.detail).toBe('alumnus, spouse, 3 kids, 1 parent · Gate desk 2 · Reason: Guest brought family')
   })
+  it('names siblings on a check-in', () => {
+    const l = auditLine(entry('checkin', { subject: 'Priya Raghavan', extra: { qty: 3, counter: 'GATE-2', alumnus: 1, spouse: 0, kids: 0, parents: 0, siblings: 2 } }), (c) => c)
+    expect(l.detail).toBe('alumnus, 2 siblings · GATE-2')
+  })
   it('words a check-in with the party and the gate', () => {
     const l = auditLine(entry('checkin', { subject: 'Priya Raghavan', extra: { qty: 3, counter: 'GATE-2' } }), (c) => 'Gate desk ' + c.slice(-1))
     expect(l.title).toBe('Checked in · Priya Raghavan')

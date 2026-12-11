@@ -373,7 +373,7 @@ do $t$
 declare ps text;
 begin
   select string_agg(column_name, ',' order by ordinal_position) into ps from information_schema.columns where table_name = 'party_state';
-  perform _ok(ps = 'party_id,entitled,entered,entered_at,headcount,possible_duplicate,security_alumnus,security_spouse,security_kids,security_parents,entry_alumnus,entry_spouse,entry_kids,entry_parents,dinner_alumnus,dinner_spouse,dinner_kids,dinner_parents,verification_alumnus,verification_spouse,verification_kids,verification_parents', 'party_state carries entry totals and per-stage totals by kind');
+  perform _ok(ps = 'party_id,entitled,entered,entered_at,headcount,possible_duplicate,security_alumnus,security_spouse,security_kids,security_parents,entry_alumnus,entry_spouse,entry_kids,entry_parents,dinner_alumnus,dinner_spouse,dinner_kids,dinner_parents,verification_alumnus,verification_spouse,verification_kids,verification_parents,security_siblings,entry_siblings,dinner_siblings,verification_siblings', 'party_state carries entry totals and per-stage totals by kind');
   perform _ok((select count(*) from counters where kind = 'dinner' and active) = 10, 'dinner counters are on again');
   perform _ok((select count(*) from counters where kind = 'security') = 2 and (select label from checkpoints where code = 'entry') = 'Event check-in', 'security counters exist and the entry stage is called Event check-in');
   raise notice 'MIGRATION 9 SUPERSEDED CHECKS PASSED';
@@ -1380,4 +1380,120 @@ begin
   perform _back();
   delete from alumni;
   raise notice 'MIGRATION 30 CHECKS PASSED';
+end $t$;
+
+-- Migration 32: siblings, a fifth kind counted at the door like parents.
+do $t$
+declare
+  r jsonb; one uuid := '00000000-0000-0000-0000-0000000000b1'; big uuid := '00000000-0000-0000-0000-0000000000b2';
+  blr uuid := '00000000-0000-0000-0000-0000000000b3';
+  d5 uuid := gen_random_uuid(); e1 jsonb; ev jsonb; n int;
+begin
+  perform _ok((select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns
+               where table_name = 'party_state' and column_name like '%siblings') = 'security_siblings,entry_siblings,dinner_siblings,verification_siblings',
+              'party_state carries siblings per stage, after the old columns');
+  insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children, parents) values
+    (one, 'GH26-M32A', 'tok-m32a', 'Sibling One', 2004, 'no', 0, 0),
+    (big, 'GH26-M32B', 'tok-m32b', 'Sibling Big', 2005, 'no', 0, 1),
+    (blr, 'GH26-M32C', 'tok-m32c', 'Sibling Blr', 2006, 'no', 0, 0);
+  update event_settings set security_step = false, verification_step = false, campus_code = 'VSKP', campus_name = 'Visakhapatnam';
+  n := 0;
+  perform _ok(coalesce(_try($q$insert into scan_events (id, party_id, checkpoint, action, qty, n_alumnus, n_siblings, method, device_id, client_at, actor_id)
+                      values (gen_random_uuid(), '$q$ || one || $q$', 'entry', 'pass', 1, 0, 0, 'qr', gen_random_uuid(), now(), (select id from staff_users limit 1))$q$), '') like '%scan_events_composition%',
+              'a scan whose total is not the sum of its parts is refused by the table (' || coalesce(_try($q$insert into scan_events (id, party_id, checkpoint, action, qty, n_alumnus, n_siblings, method, device_id, client_at, actor_id)
+                      values (gen_random_uuid(), '$q$ || one || $q$', 'entry', 'pass', 1, 0, 0, 'qr', gen_random_uuid(), now(), (select id from staff_users limit 1))$q$), 'no error') || ')');
+
+  -- A volunteer
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(one, 'entry', 1, 0, 0, null, d5)));
+  perform _ok(r->0->>'status' = 'accepted', 'the alumnus checks in with no siblings, as before');
+  r := push_batch(jsonb_build_array(_evc(one, 'entry', 0, 0, 0, null, d5, 0, '{"siblings":1,"qty":1}')));
+  perform _ok(r->0->>'reason' like 'A reason is required%', 'a volunteer adding a sibling without a reason is refused');
+  r := push_batch(jsonb_build_array(_evc(one, 'entry', 0, 0, 0, null, d5, 0, '{"siblings":1,"qty":1,"reason":"no"}')));
+  perform _ok(r->0->>'reason' like 'A reason is required%', 'a reason under 3 letters does not count');
+  r := push_batch(jsonb_build_array(_evc(one, 'entry', 0, 0, 0, null, d5, 0, '{"siblings":2,"qty":2,"reason":"Guest brought family"}')));
+  perform _ok(r->0->>'status' = 'accepted', 'a volunteer takes 2 siblings with a reason');
+  r := push_batch(jsonb_build_array(_evc(one, 'entry', 0, 0, 0, null, d5, 0, '{"siblings":1,"qty":1,"reason":"Guest brought family"}')));
+  perform _ok(r->0->>'status' = 'accepted', 'and a third (the limit is on the stage total, not per scan)');
+  r := push_batch(jsonb_build_array(_evc(one, 'entry', 0, 0, 0, null, d5, 0, '{"siblings":1,"qty":1,"reason":"Guest brought family"}')));
+  perform _ok(r->0->>'reason' like 'Only 3 siblings on this pass (an admin can add more)%', 'a fourth sibling is refused for a volunteer (' || coalesce(r->0->>'reason', 'none') || ')');
+  r := push_batch(jsonb_build_array(_evc(one, 'entry', 0, 0, 0, null, d5, 0, '{"siblings":-1,"qty":-1}')));
+  perform _ok(r->0->>'reason' like '%Invalid%', 'negative siblings are refused');
+  -- siblings and parents are separate allowances: 3 siblings do not use up the 2 parents
+  r := push_batch(jsonb_build_array(_evc(one, 'entry', 0, 0, 0, null, d5, 0, '{"parents":2,"qty":2,"reason":"Guest brought family"}')));
+  perform _ok(r->0->>'status' = 'accepted', 'siblings do not use up the parents allowance');
+  -- an older phone (no siblings key, heads only) still works and cannot add siblings
+  r := push_batch(jsonb_build_array(_ev(big, 'entry', 1, null, d5)));
+  perform _ok(r->0->>'status' = 'accepted' and (select n_siblings = 0 and n_alumnus = 1 from scan_events where party_id = big), 'a heads-only scan from an older phone is accepted and counts no siblings');
+  -- a phone that sends the four older kinds but no siblings key
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 0, null, d5, 0, '{"parents":1,"qty":1}')));
+  perform _ok(r->0->>'status' = 'accepted', 'a scan with the older kinds and no siblings key is accepted (the registered parent)');
+  perform _back();
+  perform _ok((select entry_siblings = 3 and entry_parents = 2 and entry_alumnus = 1 and headcount = 6 from party_state where party_id = one),
+              'party_state counts siblings, and headcount includes them');
+  perform _ok((select count(*) = 1 and bool_and(reason = 'Guest brought family') from scan_events where party_id = one and n_siblings = 2), 'the reason is kept on the scan');
+
+  -- An admin: up to 50, no reason
+  perform _as('admin@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 0, null, d5, 0, '{"siblings":30,"qty":30}')));
+  perform _ok(r->0->>'status' = 'accepted', 'an admin adds siblings with no reason');
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 0, null, d5, 0, '{"siblings":21,"qty":21}')));
+  perform _ok(r->0->>'reason' like 'Only 50 siblings on this pass (that is the most)%', 'an admin is stopped at 50 siblings (' || coalesce(r->0->>'reason', 'none') || ')');
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 0, null, d5, 0, '{"siblings":20,"qty":20}')));
+  perform _ok(r->0->>'status' = 'accepted', 'an admin can fill up to exactly 50');
+  perform _back();
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(big, 'entry', 0, 0, 0, null, d5, 0, '{"siblings":1,"qty":1,"reason":"Guest brought family"}')));
+  perform _ok(r->0->>'reason' like 'Only 3 siblings on this pass%' or r->0->>'reason' like 'Only 50 siblings%',
+              'what an admin counted does not widen a volunteer''s limit (' || coalesce(r->0->>'reason', 'none') || ')');
+  perform _back();
+
+  -- Later stages are capped by the stage before, siblings included
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(one, 'dinner', 1, 0, 0, null, d5, 0, '{"siblings":3,"parents":2,"qty":6}')));
+  perform _ok(r->0->>'status' = 'accepted', 'dinner takes the siblings the event check-in counted, with no reason');
+  r := push_batch(jsonb_build_array(_evc(one, 'dinner', 0, 0, 0, null, d5, 0, '{"siblings":1,"qty":1}')));
+  perform _ok(r->0->>'reason' like 'Only 3 siblings through Event check-in%', 'dinner cannot count more siblings than the event check-in');
+  perform _back();
+  perform _as('admin@homecoming.test');
+  e1 := _ev(one, 'entry', 0, null, d5, 0, jsonb_build_object('action', 'void', 'voidsEventId', (select id from scan_events where party_id = one and n_siblings = 2 and checkpoint = 'entry' and action = 'pass'), 'reason', 'oops', 'method', 'staff'));
+  r := push_batch(jsonb_build_array(e1));
+  perform _ok(r->0->>'reason' like 'Undo Dinner first%', 'siblings at the event check-in cannot be undone while dinner counts them');
+  -- after the dinner scan is undone, the entry scan can go
+  e1 := _ev(one, 'dinner', 0, null, d5, 0, jsonb_build_object('action', 'void', 'voidsEventId', (select id from scan_events where party_id = one and checkpoint = 'dinner' and action = 'pass'), 'reason', 'oops', 'method', 'staff'));
+  r := push_batch(jsonb_build_array(e1));
+  perform _ok(r->0->>'status' = 'accepted', 'dinner is undone');
+  e1 := _ev(one, 'entry', 0, null, d5, 0, jsonb_build_object('action', 'void', 'voidsEventId', (select id from scan_events where party_id = one and n_siblings = 2 and checkpoint = 'entry' and action = 'pass'), 'reason', 'oops', 'method', 'staff'));
+  r := push_batch(jsonb_build_array(e1));
+  perform _ok(r->0->>'status' = 'accepted' and (select entry_siblings = 1 from party_state where party_id = one), 'then the entry scan is undone and its siblings stop counting');
+  perform _back();
+
+  -- Same rule where security is the first stage (BLR)
+  update event_settings set security_step = true, campus_code = 'BLR', campus_name = 'Bengaluru';
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(_evc(blr, 'security', 1, 0, 0, null, d5, 0, '{"siblings":2,"qty":3,"reason":"Registered late"}')));
+  perform _ok(r->0->>'status' = 'accepted', 'at security (BLR) a volunteer adds siblings with a reason');
+  r := push_batch(jsonb_build_array(_evc(blr, 'entry', 1, 0, 0, null, d5, 0, '{"siblings":3,"qty":4}')));
+  perform _ok(r->0->>'reason' like 'Only 2 siblings through Security%', 'event check-in cannot count more siblings than security');
+  perform _back();
+  update event_settings set security_step = false, campus_code = 'VSKP', campus_name = 'Visakhapatnam';
+
+  -- What the phones and the audit log read
+  perform _as('volunteer1@homecoming.test');
+  r := get_snapshot();
+  perform _ok(exists (select 1 from jsonb_array_elements(r->'events') x where x->>'siblings' = '2' and x->>'partyId' is null) or exists (select 1 from jsonb_array_elements(r->'events') x where (x->>'siblings')::int = 2),
+              'get_snapshot gives each scan its siblings');
+  perform _ok((select bool_and(x ? 'siblings') from jsonb_array_elements(r->'events') x), 'every scan in the snapshot carries a siblings count');
+  perform _back();
+  perform _as('admin@homecoming.test');
+  perform _ok(exists (select 1 from jsonb_array_elements(audit_feed(200)->'entries') x where x->>'kind' = 'checkin' and x->'extra'->>'siblings' = '3'),
+              'the audit feed says how many siblings came on a check-in');
+  perform _back();
+  perform _ok(has_function_privilege('authenticated', 'get_snapshot(bigint, bigint, int)', 'execute') and not has_function_privilege('anon', 'get_snapshot(bigint, bigint, int)', 'execute')
+              and not has_function_privilege('anon', 'audit_feed(int, bigint, text)', 'execute'), 'rewritten functions keep their privileges');
+  perform _ok(not has_table_privilege('authenticated', 'public.party_state', 'INSERT') and has_table_privilege('authenticated', 'public.party_state', 'SELECT')
+              and not has_table_privilege('anon', 'public.party_state', 'SELECT'), 'party_state is still SELECT-only for signed-in users');
+  perform _ok((select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = '_stage_totals'
+              and has_function_privilege('authenticated', oid, 'execute')) = 0, 'the stage totals helper is still closed to signed-in users');
+  raise notice 'MIGRATION 32 CHECKS PASSED';
 end $t$;

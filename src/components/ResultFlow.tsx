@@ -41,7 +41,7 @@ const spouseNote = (a: Allowance, onList: Party['spouse'], picked: number) =>
     ? a.cap.spouse === 0 ? 'Not on the list' : a.left.spouse === 0 ? 'Already in' : onList === 'maybe' ? 'Maybe' : undefined
     : a.registered.spouse === 0 ? (picked > 0 ? 'Not on the list · above the list' : 'Not on the list') : a.left.spouse === 0 ? 'Already in' : onList === 'maybe' ? 'Maybe' : undefined
 
-const clamp = (k: Kinds, max: Kinds): Kinds => ({ alumnus: Math.min(k.alumnus, max.alumnus), spouse: Math.min(k.spouse, max.spouse), kids: Math.min(k.kids, max.kids), parents: Math.min(k.parents, max.parents) })
+const clamp = (k: Kinds, max: Kinds): Kinds => ({ alumnus: Math.min(k.alumnus, max.alumnus), spouse: Math.min(k.spouse, max.spouse), kids: Math.min(k.kids, max.kids), parents: Math.min(k.parents, max.parents), siblings: Math.min(k.siblings, max.siblings) })
 
 /** The scan result sheet. One Sheet instance for every state, so it never re-animates or re-pushes history. */
 export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose: () => void; onEnterCode?: () => void }) {
@@ -57,7 +57,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   const [checking, setChecking] = useState<'idle' | 'busy' | 'still'>('idle')
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  /** First stage, everyone expected is in: the volunteer chose to add more kids or parents. */
+  /** First stage, everyone expected is in: the volunteer chose to add more kids, parents or siblings. */
   const [more, setMore] = useState(false)
   const [reason, setReason] = useState<string | null>(null)
   /** Event check-in just saved: the optional notes step is showing. */
@@ -151,6 +151,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
             <WhoRow label="Spouse" note={spouseNote(a, party.spouse, who.spouse)} max={a.left.spouse} value={who.spouse} onChange={(n) => setPicked({ ...who, spouse: n })} />
             <WhoRow label="Kids" stepper note={a.before ? undefined : who.kids > 0 && a.counted.kids + who.kids > a.registered.kids ? 'On the list: ' + a.registered.kids + ' · above the list' : 'On the list: ' + a.registered.kids} max={a.left.kids} value={who.kids} onChange={(n) => setPicked({ ...who, kids: n })} />
             <WhoRow label="Parents" stepper note={a.before ? undefined : 'On the list: ' + a.registered.parents} max={a.left.parents} value={who.parents} onChange={(n) => setPicked({ ...who, parents: n })} />
+            <WhoRow label="Siblings" stepper note={a.before ? undefined : 'Not on the list'} max={a.left.siblings} value={who.siblings} onChange={(n) => setPicked({ ...who, siblings: n })} />
           </div>
           {needReason && (
             <Group header="Why more than the list? · required">
@@ -177,7 +178,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
           {!a.before && headsOf(a.left) === 0 && !isAdmin && <span className="t-sub muted px5">That is the most a volunteer can add. Ask an admin for more.</span>}
           <div className="btns">
             <Btn icon="scan" onClick={onClose}>Scan next</Btn>
-            {!a.before && headsOf(a.left) > 0 && <Btn kind="secondary" icon="user-plus" onClick={() => { setMore(true); setPicked(null); setReason(null) }}>Add spouse, kids or parents</Btn>}
+            {!a.before && headsOf(a.left) > 0 && <Btn kind="secondary" icon="user-plus" onClick={() => { setMore(true); setPicked(null); setReason(null) }}>Add spouse, kids, parents or siblings</Btn>}
             {!a.before && isAdmin && <Btn kind="secondary" icon="user-plus" onClick={() => setAdding(true)}>Add to party</Btn>}
           </div>
         </>

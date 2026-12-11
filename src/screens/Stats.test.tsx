@@ -232,8 +232,8 @@ describe('Entry tab', () => {
     const { parties, events } = scenario()
     load(parties, events)
     mount()
-    expect(screen.getByRole('img', { name: 'Registered: 5 alumni, 2 spouses, 3 kids, 0 parents' })).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'Arrived: 4 alumni, 1 spouses, 2 kids, 0 parents' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Registered: 5 alumni, 2 spouses, 3 kids, 0 family' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Arrived: 4 alumni, 1 spouses, 2 kids, 0 family' })).toBeTruthy()
     expect(screen.queryByText(/estimated/)).toBeNull()
   })
   it('says how many more people it takes to reach the 80% goal', () => {
@@ -482,7 +482,7 @@ describe('simple view', () => {
     mount(false)
     expect(screen.getByText('of 6 registered')).toBeTruthy()
     expect(big()).toBe('2 arrived · 33%')
-    expect(lines()).toEqual(['Alumni 1 / 2', 'Family 1 / 4', 'Spouses 1 / 2', 'Kids 0 / 2', 'Parents none registered'])
+    expect(lines()).toEqual(['Alumni 1 / 2', 'Spouses 1 / 2', 'Kids 0 / 2', 'Family none registered'])
     expect(document.querySelector('.st-tile')).toBeNull()
     expect(screen.queryByRole('group', { name: 'Stats view' })).toBeNull()
   })
@@ -500,11 +500,18 @@ describe('simple view', () => {
     expect(years()).toEqual(['2010 1 of 2 arrived'])
   })
 
-  it('shows parents counted at the door even when none were registered', () => {
+  it('shows family (parents and siblings) counted at the door even when none were registered', () => {
     const A = party()
     load([A], [ev(A.id, 'entry', 3, T0, { alumnus: 1, spouse: 0, kids: 0, parents: 2 })])
     mount(false)
-    expect(lines()).toContain('Parents 2 / 0')
+    expect(lines()).toContain('Family 2 / 0')
+  })
+
+  it('adds siblings to the family line', () => {
+    const A = party({ parents: 1 })
+    load([A], [ev(A.id, 'entry', 5, T0, { alumnus: 1, spouse: 0, kids: 0, parents: 1, siblings: 3 })])
+    mount(false)
+    expect(lines()).toContain('Family 4 / 1')
   })
 
   it('lists batch years newest first, opens one by school, and ignores the detailed filter', () => {

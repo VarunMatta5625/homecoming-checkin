@@ -83,7 +83,7 @@ export function Plan({ rows }: { rows: Row[] }) {
           </div>
         ))}
       </div>
-      <span className="t-cap muted">Guest-list parties only. “Not arrived yet” and “Added at the door” are counted for each of alumni, spouses, kids and parents, so a missing spouse is not hidden by an extra kid. Walk-ins registered on the spot are counted apart, so this starts lower than the registered total elsewhere.</span>
+      <span className="t-cap muted">Guest-list parties only. “Not arrived yet” and “Added at the door” are counted for each of alumni, spouses, kids and family (parents and siblings), so a missing spouse is not hidden by an extra kid. Walk-ins registered on the spot are counted apart, so this starts lower than the registered total elsewhere.</span>
     </Card>
   )
 }
@@ -107,7 +107,7 @@ export function Meals({ rows }: { rows: Row[] }) {
     <Card title="Adult and kids' meals" sub="people">
       <ProgressRow wide label="Adults eating" name="Adults eating" t={{ exp: m.adults.worst, arr: m.adults.now }} />
       <ProgressRow wide label="Kids eating" name="Kids eating" t={{ exp: m.kids.worst, arr: m.kids.now }} />
-      <span className="t-cap muted">Adults are alumni, spouses and parents. Out of the most there could be: {m.adults.worst} adults and {m.kids.worst} kids.</span>
+      <span className="t-cap muted">Adults are alumni, spouses, parents and siblings. Out of the most there could be: {m.adults.worst} adults and {m.kids.worst} kids.</span>
     </Card>
   )
 }

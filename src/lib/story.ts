@@ -7,10 +7,10 @@ import type { Row } from './stats.ts'
 /** The share of expected people the manager is aiming to have in. */
 export const GOAL = 0.8
 
-const KEYS = ['alumnus', 'spouse', 'kids', 'parents'] as const
+const KEYS = ['alumnus', 'spouse', 'kids', 'parents', 'siblings'] as const
 /** People of each kind that "want" exceeds "got" by, added up: the ones still missing. A surplus in one kind never covers a shortfall in another. */
 const short = (want: Kinds, got: Kinds) => KEYS.reduce((n, k) => n + Math.max(0, want[k] - got[k]), 0)
-const hi = (a: Kinds, b: Kinds): Kinds => ({ alumnus: Math.max(a.alumnus, b.alumnus), spouse: Math.max(a.spouse, b.spouse), kids: Math.max(a.kids, b.kids), parents: Math.max(a.parents, b.parents) })
+const hi = (a: Kinds, b: Kinds): Kinds => ({ alumnus: Math.max(a.alumnus, b.alumnus), spouse: Math.max(a.spouse, b.spouse), kids: Math.max(a.kids, b.kids), parents: Math.max(a.parents, b.parents), siblings: Math.max(a.siblings, b.siblings) })
 
 export interface Person {
   id: string
@@ -63,7 +63,7 @@ export interface Waterfall {
 
 /**
  * Plan to reality, for people through Event check-in. Registered ahead counts the guest-list parties only. For each kind (alumni,
- * spouses, kids, parents) a party is either short or over what was registered, so a missing spouse is not hidden by an extra kid.
+ * spouses, kids, parents, siblings) a party is either short or over what was registered, so a missing spouse is not hidden by an extra kid.
  * Registered - not yet + added + walk-ins = here.
  */
 export function waterfall(rows: Row[]): Waterfall {
@@ -109,15 +109,15 @@ export interface Meal {
   worst: number
 }
 
-/** Plates split into adult and kids' meals. Adults are alumni, spouses and parents. */
+/** Plates split into adult and kids' meals. Adults are alumni, spouses, parents and siblings. */
 export function meals(rows: Row[]): { adults: Meal; kids: Meal } {
   const out = { adults: { now: 0, worst: 0 }, kids: { now: 0, worst: 0 } }
   for (const { st } of rows) {
     const d = st.stages.dinner
     const top = hi(st.registered, st.stages.entry)
-    out.adults.now += d.alumnus + d.spouse + d.parents
+    out.adults.now += d.alumnus + d.spouse + d.parents + d.siblings
     out.kids.now += d.kids
-    out.adults.worst += top.alumnus + top.spouse + top.parents
+    out.adults.worst += top.alumnus + top.spouse + top.parents + top.siblings
     out.kids.worst += top.kids
   }
   return out
