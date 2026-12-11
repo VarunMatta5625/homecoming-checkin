@@ -39,6 +39,7 @@ export const toEvent = (r: Row): ScanEvent => ({
   spouse: r.spouse ?? undefined,
   kids: r.kids ?? undefined,
   parents: r.parents ?? undefined,
+  siblings: r.siblings ?? undefined,
   voidsEventId: r.voids_event_id,
   reason: r.reason,
   overrideReason: r.override_reason,

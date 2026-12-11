@@ -261,7 +261,7 @@ function OverviewTab({ s, rows, steps }: { s: Stats; rows: Row[]; steps: Steps }
     { n: k.alumnus, cls: 'q5', label: 'Alumni' },
     { n: k.spouse, cls: 'q3', label: 'Spouses' },
     { n: k.kids, cls: 'q2', label: 'Kids' },
-    { n: k.parents, cls: 'q1', label: 'Parents' },
+    { n: k.parents + k.siblings, cls: 'q1', label: 'Family' },
   ]
   const inKinds = s.kinds.stages.entry
   const regKinds = s.kinds.registered
@@ -277,9 +277,9 @@ function OverviewTab({ s, rows, steps }: { s: Stats; rows: Row[]; steps: Steps }
       <Card title="Who has arrived" sub="people">
         <div className="st-split">
           <span className="t-sub"><b>Registered</b> <span className="muted">{headsOf(regKinds)}</span></span>
-          <StackBar tall aria={'Registered: ' + regKinds.alumnus + ' alumni, ' + regKinds.spouse + ' spouses, ' + regKinds.kids + ' kids, ' + regKinds.parents + ' parents'} segs={kindSegs(regKinds)} />
+          <StackBar tall aria={'Registered: ' + regKinds.alumnus + ' alumni, ' + regKinds.spouse + ' spouses, ' + regKinds.kids + ' kids, ' + (regKinds.parents + regKinds.siblings) + ' family'} segs={kindSegs(regKinds)} />
           <span className="t-sub"><b>Arrived</b> <span className="muted">{headsOf(inKinds)}</span></span>
-          <StackBar tall aria={'Arrived: ' + inKinds.alumnus + ' alumni, ' + inKinds.spouse + ' spouses, ' + inKinds.kids + ' kids, ' + inKinds.parents + ' parents'} segs={kindSegs(inKinds)} />
+          <StackBar tall aria={'Arrived: ' + inKinds.alumnus + ' alumni, ' + inKinds.spouse + ' spouses, ' + inKinds.kids + ' kids, ' + (inKinds.parents + inKinds.siblings) + ' family'} segs={kindSegs(inKinds)} />
         </div>
         <Legend segs={kindSegs(regKinds)} />
       </Card>

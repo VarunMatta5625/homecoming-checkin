@@ -55,12 +55,12 @@ async function commitWith(prepare: () => Promise<ScanEvent[]>, party?: { party: 
 const commit = (events: ScanEvent[], party?: { party: Party; contact: PartyContact }) => commitWith(async () => events, party)
 
 const passOf = (partyId: string, checkpoint: Checkpoint, who: Kinds, method: Method, reason?: string) =>
-  build({ partyId, checkpoint, action: 'pass', qty: headsOf(who), alumnus: who.alumnus, spouse: who.spouse, kids: who.kids, parents: who.parents, method, ...(reason ? { reason } : {}) })
+  build({ partyId, checkpoint, action: 'pass', qty: headsOf(who), alumnus: who.alumnus, spouse: who.spouse, kids: who.kids, parents: who.parents, siblings: who.siblings, method, ...(reason ? { reason } : {}) })
 
 /**
  * Check some or all of a party in at one stage. A bare head count is split alumnus first, then spouse, then kids.
  * The phone checks the stage caps against its own copy before it saves; the server checks again when the scan arrives.
- * At a campus's first stage a spouse, kids and parents can be added above the guest list (up to the person's limit). Everyone but an
+ * At a campus's first stage a spouse, kids, parents and siblings can be added above the guest list (up to the person's limit). Everyone but an
  * admin then gives a reason, which is kept on the scan.
  */
 export async function checkIn(partyId: string, who: Kinds | number, method: Method, checkpoint: Checkpoint = 'entry', reason?: string) {

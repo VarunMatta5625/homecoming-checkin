@@ -110,7 +110,7 @@ export function computeStats(rows: Row[]): Stats {
     kinds.registered = addKinds(kinds.registered, st.registered)
     for (const cp of STAGES) {
       const s = st.stages[cp]
-      kinds.stages[cp] = addKinds(kinds.stages[cp], { alumnus: s.alumnus, spouse: s.spouse, kids: s.kids, parents: s.parents })
+      kinds.stages[cp] = addKinds(kinds.stages[cp], { alumnus: s.alumnus, spouse: s.spouse, kids: s.kids, parents: s.parents, siblings: s.siblings })
     }
   }
 

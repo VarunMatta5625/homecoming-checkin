@@ -18,11 +18,11 @@ export function SimpleStats({ rows, by, onBy }: { rows: Row[]; by: SplitBy; onBy
 
 const width = (n: number, of: number) => (of > 0 ? Math.min(100, (n / of) * 100) : n > 0 ? 100 : 0) + '%'
 
-function Line({ label, arr, exp, cls, sub }: { label: string; arr: number; exp: number; cls: string; sub?: boolean }) {
+function Line({ label, arr, exp, cls }: { label: string; arr: number; exp: number; cls: string }) {
   // People can be counted at the door above the list, so nobody registered does not mean nobody came.
   const none = exp === 0 && arr === 0
   return (
-    <div className={'sm-line' + (sub ? ' sub' : '') + (none ? ' none' : '')}>
+    <div className={'sm-line' + (none ? ' none' : '')}>
       <span className="sm-lbl">{label}</span>
       <span className="sm-val">{none ? 'none registered' : arr + ' / ' + exp}</span>
       {!none && <span className="sm-bar" aria-hidden="true"><i className={cls} style={{ width: width(arr, exp) }} /></span>}
@@ -34,7 +34,8 @@ function Arrived({ rows }: { rows: Row[] }) {
   const { kinds } = useMemo(() => computeStats(rows), [rows])
   const reg = kinds.registered
   const here = kinds.stages.entry
-  const family = (k: Kinds) => k.spouse + k.kids + k.parents
+  /** Parents and siblings: the family who are not on the guest list as a spouse or kids. */
+  const family = (k: Kinds) => k.parents + k.siblings
   const total = headsOf(reg)
   const arrived = headsOf(here)
   return (
@@ -44,12 +45,9 @@ function Arrived({ rows }: { rows: Row[] }) {
         <span className="sm-bar" aria-hidden="true"><i className="q5" style={{ width: width(arrived, total) }} /></span>
       </div>
       <Line label="Alumni" arr={here.alumnus} exp={reg.alumnus} cls="q5" />
-      <Line label="Family" arr={family(here)} exp={family(reg)} cls="q4" />
-      <div className="sm-family">
-        <Line sub label="Spouses" arr={here.spouse} exp={reg.spouse} cls="q3" />
-        <Line sub label="Kids" arr={here.kids} exp={reg.kids} cls="q2" />
-        <Line sub label="Parents" arr={here.parents} exp={reg.parents} cls="q1" />
-      </div>
+      <Line label="Spouses" arr={here.spouse} exp={reg.spouse} cls="q3" />
+      <Line label="Kids" arr={here.kids} exp={reg.kids} cls="q2" />
+      <Line label="Family" arr={family(here)} exp={family(reg)} cls="q1" />
     </Card>
   )
 }
