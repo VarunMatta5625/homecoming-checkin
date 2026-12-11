@@ -1497,3 +1497,21 @@ begin
               and has_function_privilege('authenticated', oid, 'execute')) = 0, 'the stage totals helper is still closed to signed-in users');
   raise notice 'MIGRATION 32 CHECKS PASSED';
 end $t$;
+
+-- Migration 32, on-spot registration: the party and its check-in (with siblings and a reason) arrive in one batch.
+do $t$
+declare r jsonb; sp uuid := '00000000-0000-0000-0000-0000000000b4'; d6 uuid := gen_random_uuid();
+begin
+  update event_settings set security_step = false, verification_step = false, campus_code = 'VSKP', campus_name = 'Visakhapatnam';
+  perform _as('volunteer1@homecoming.test');
+  r := push_batch(jsonb_build_array(
+    jsonb_build_object('id', gen_random_uuid(), 'type', 'party', 'payload', jsonb_build_object(
+      'party', jsonb_build_object('id', sp, 'passCode', 'GH26-M32D', 'qrToken', 'tok-m32d', 'leadName', 'Spot Siblings', 'batchYear', 2010,
+        'school', 'School of Science', 'course', 'B.Tech', 'spouse', 'no', 'children', 1, 'parents', 1, 'parking', 'none'),
+      'contact', jsonb_build_object('mobile', '9000032001', 'email', null))),
+    _evc(sp, 'entry', 1, 0, 1, null, d6, 0, '{"parents":1,"siblings":2,"qty":5,"reason":"Registered late"}')));
+  perform _ok(r->0->>'status' = 'accepted' and r->1->>'status' = 'accepted', 'a volunteer registers an on-spot guest with 2 siblings and a reason, in one batch (' || r::text || ')');
+  perform _back();
+  perform _ok((select entry_siblings = 2 and entry_parents = 1 and headcount = 5 from party_state where party_id = sp), 'the registration check-in counts the siblings');
+  raise notice 'MIGRATION 32 ON-SPOT CHECKS PASSED';
+end $t$;

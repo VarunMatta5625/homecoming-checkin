@@ -36,11 +36,12 @@ export const plural = (n: number, one: string, many = one + 's') => n + ' ' + (n
 
 export const parkingLabel = (p: string) => (p === 'two_wheeler' ? '2-wheeler' : p === 'four_wheeler' ? '4-wheeler' : 'No parking')
 
-export function partyDesc(spouse: string, children: number, parents = 0) {
+export function partyDesc(spouse: string, children: number, parents = 0, siblings = 0) {
   const bits: string[] = []
   if (spouse !== 'no') bits.push('spouse')
   if (children) bits.push(children + (children === 1 ? ' kid' : ' kids'))
   if (parents) bits.push(parents + (parents === 1 ? ' parent' : ' parents'))
+  if (siblings) bits.push(siblings + (siblings === 1 ? ' sibling' : ' siblings'))
   return bits.length ? bits.join(' + ') : 'alumnus only'
 }
 
