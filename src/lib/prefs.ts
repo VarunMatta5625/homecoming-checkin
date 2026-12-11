@@ -22,6 +22,10 @@ export interface Prefs {
   cameraAsked: boolean
   /** Chose "Not now, I'll type codes". Kept across refreshes and sign-ins, so the browser's camera prompt doesn't come back by itself. */
   cameraDeclined: boolean
+  /** Menu setting: show the switch-camera button on Scan. */
+  cameraSwitch: boolean
+  /** Camera picked with the switch button on Scan. Null: the main back camera. */
+  cameraId: string | null
   /** Demo only: pretend there is no network. */
   demoOffline: boolean
   /** Sign-out finished but the local data wipe has not. Retried on every start; nothing syncs meanwhile. */
@@ -45,6 +49,8 @@ const defaults: Prefs = {
   lastSyncAt: null,
   cameraAsked: false,
   cameraDeclined: false,
+  cameraSwitch: false,
+  cameraId: null,
   demoOffline: false,
   wipePending: false,
   partyCursor: 0,
@@ -57,7 +63,7 @@ const isSession = (v: unknown): v is Session => {
   return !!s && typeof s === 'object' && typeof s.actorId === 'string' && typeof s.email === 'string' && typeof s.name === 'string' && ROLES.includes(s.role)
 }
 
-const NULLABLE_TEXT = ['counter', 'campusCode']
+const NULLABLE_TEXT = ['counter', 'campusCode', 'cameraId']
 const NULLABLE_TIME = ['rosterAt', 'lastSyncAt']
 
 /** Saved prefs can be damaged or edited by hand. Keep a value only when it has the right type; otherwise use the default. */
