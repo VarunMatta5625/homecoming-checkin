@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { DetailsStep } from '../components/DetailsStep.tsx'
 import { Qr } from '../components/Qr.tsx'
 import { Screen } from '../components/layout.tsx'
 import { ActionSheet, Btn, Chip, Group, Icon, ParkingChip, RadioList, Seg, Sheet, Stepper, Banner } from '../components/ui.tsx'
@@ -65,6 +66,8 @@ export function RegisterScreen() {
   /** The full mobile stays in memory only, for the WhatsApp button on this one screen. */
   const [pass, setPass] = useState<{ party: Party; mobile: string; at: number | null; offline: boolean; siblings: number } | null>(null)
   const [reason, setReason] = useState<string | null>(null)
+  /** The optional notes step, shown once between registering and the pass. Only where registering also checked the guest in. */
+  const [noting, setNoting] = useState(false)
   const { session } = prefs.use()
   const status = useSyncStatus()
   const navigate = useNavigate()
@@ -103,6 +106,7 @@ export function RegisterScreen() {
       })
       setDup(null)
       setPass({ party, mobile: mobileDigits(form.mobile), at: entry?.clientAt ?? null, offline, siblings: siblingsOk ? form.siblings : 0 })
+      setNoting(entry !== null)
     } finally {
       setBusy(false)
     }
@@ -120,6 +124,13 @@ export function RegisterScreen() {
 
   // New guests are registered where guests first come in. A phone at another counter goes back to scanning.
   if (!allowed && !pass) return <Navigate to="/scan" replace />
+  if (pass && noting) {
+    return (
+      <Screen topRow={false}>
+        <DetailsStep partyId={pass.party.id} name={pass.party.leadName} heads={pass.party.partySize + pass.siblings} onFinish={() => setNoting(false)} />
+      </Screen>
+    )
+  }
   if (pass) return <PassView party={pass.party} mobile={pass.mobile} at={pass.at} offline={pass.offline} siblings={pass.siblings} onAgain={() => { setPass(null); setForm(EMPTY); setReason(null); setErrors({}); setTried(false) }} />
 
   const errCount = Object.keys(errors).length
