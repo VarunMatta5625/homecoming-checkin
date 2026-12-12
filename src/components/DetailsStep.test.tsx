@@ -24,25 +24,36 @@ const mount = () => {
 }
 
 describe('the details step after an Event check-in', () => {
-  it('says who was checked in and asks for four optional notes', () => {
+  it('says who was checked in and asks for organisation and designation, with two optional notes', () => {
     mount()
     expect(screen.getByText('Checked in 3')).toBeTruthy()
     expect(screen.getByText('Sameer Kolluri')).toBeTruthy()
     for (const label of ['Location', 'Organisation', 'Designation', 'Note']) expect(screen.getByText(label)).toBeTruthy()
   })
-  it('lets the volunteer finish with every field empty, and saves nothing', async () => {
+  it('does not finish with every field empty, and says what is missing', async () => {
     const onFinish = mount()
     fireEvent.click(screen.getByRole('button', { name: 'Finish' }))
-    expect(onFinish).toHaveBeenCalledTimes(1)
+    expect(onFinish).not.toHaveBeenCalled()
+    expect(screen.getByText(/Enter the organisation and designation/)).toBeTruthy()
     expect(await db.outbox.count()).toBe(0)
   })
-  it('saves what was typed when only some fields are filled', async () => {
+  it('does not finish with only one of the two filled, or with spaces', async () => {
     const onFinish = mount()
     fireEvent.change(screen.getByPlaceholderText('Where they work'), { target: { value: 'Acme' } })
+    fireEvent.change(screen.getByPlaceholderText('Their role'), { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }))
+    expect(onFinish).not.toHaveBeenCalled()
+    expect(screen.getByText(/Enter the designation/)).toBeTruthy()
+    expect(await db.outbox.count()).toBe(0)
+  })
+  it('saves what was typed once organisation and designation are filled', async () => {
+    const onFinish = mount()
+    fireEvent.change(screen.getByPlaceholderText('Where they work'), { target: { value: 'Acme' } })
+    fireEvent.change(screen.getByPlaceholderText('Their role'), { target: { value: 'Engineer' } })
     fireEvent.click(screen.getByRole('button', { name: 'Finish' }))
     expect(onFinish).toHaveBeenCalledTimes(1)
     await waitFor(async () => expect(await db.outbox.count()).toBe(1))
-    expect((await db.outbox.toArray())[0]!.payload).toMatchObject({ partyId: 'p1', organisation: 'Acme', location: '', designation: '', note: '' })
+    expect((await db.outbox.toArray())[0]!.payload).toMatchObject({ partyId: 'p1', organisation: 'Acme', designation: 'Engineer', location: '', note: '' })
   })
   it('keeps each field to its limit', () => {
     mount()

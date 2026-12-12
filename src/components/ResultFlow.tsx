@@ -140,7 +140,7 @@ export function ResultFlow({ flow, onClose, onEnterCode }: { flow: Flow; onClose
   )
 
   return (
-    <Sheet title={kind === 'notfound' ? 'Not found' : label} onClose={onClose} action={collect ? undefined : details}>
+    <Sheet title={kind === 'notfound' ? 'Not found' : label} onClose={onClose} locked={!!collect} action={collect ? undefined : details}>
       {collect && party && <DetailsStep partyId={party.id} name={party.leadName} heads={collect.heads} onFinish={onClose} />}
       {!collect && kind === 'ready' && party && a && (
         <>

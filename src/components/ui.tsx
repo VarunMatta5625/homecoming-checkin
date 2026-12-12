@@ -173,7 +173,11 @@ export function Banner({ kind = 'warn', icon = 'wifi-off', title, children, acti
 }
 
 /** `footer` stays pinned under a scrolling body, so a long list never pushes the main button off screen. */
-export function Sheet({ title, onClose, children, action, footer }: { title: string; onClose: () => void; children: ReactNode; action?: ReactNode; footer?: ReactNode }) {
+const noop = () => {}
+
+/** `locked` keeps the sheet open: no close button, and a tap on the scrim, a drag or Back does nothing. */
+export function Sheet({ title, onClose: close, children, action, footer, locked }: { title: string; onClose: () => void; children: ReactNode; action?: ReactNode; footer?: ReactNode; locked?: boolean }) {
+  const onClose = locked ? noop : close
   useLayer(onClose)
   const ref = useRef<HTMLDivElement>(null)
   useSheetDrag(ref, onClose)
@@ -185,11 +189,13 @@ export function Sheet({ title, onClose, children, action, footer }: { title: str
         <div className="sheet-top">
           <span className="t-head">{title}</span>
           {action}
-          <button type="button" className="xbtn" aria-label="Close" onClick={onClose}>
-            <span>
-              <Icon name="x" size="s" />
-            </span>
-          </button>
+          {!locked && (
+            <button type="button" className="xbtn" aria-label="Close" onClick={onClose}>
+              <span>
+                <Icon name="x" size="s" />
+              </span>
+            </button>
+          )}
         </div>
         {footer ? (
           <>
