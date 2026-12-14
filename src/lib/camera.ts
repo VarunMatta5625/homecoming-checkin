@@ -16,3 +16,22 @@ export async function backCameras(): Promise<string[]> {
 
 /** The saved camera while the phone still has it, otherwise the main one. */
 export const pickCamera = (back: string[], saved: string | null): string | null => (saved && back.includes(saved) ? saved : (back[0] ?? null))
+
+/**
+ * Opens a camera and checks it stayed open. On some phones a lens opened right after another one is released comes back as an
+ * already ended track (a black picture) without any error, so look again after a short wait and try again, then give up.
+ */
+export async function openStaying(open: () => Promise<void>, isLive: () => boolean, tries = 3, settleMs = 400): Promise<void> {
+  for (let i = 0; i < tries; i++) {
+    await open()
+    await new Promise((r) => setTimeout(r, settleMs))
+    if (isLive()) return
+  }
+  throw new Error('The camera would not stay open')
+}
+
+/** A video that shows a live camera: the track is running and frames have arrived (an ended track reports 2 by 2). */
+export const showsLiveCamera = (video: HTMLVideoElement): boolean => {
+  const track = (video.srcObject as MediaStream | null)?.getVideoTracks()[0]
+  return track?.readyState === 'live' && video.videoWidth > 2
+}

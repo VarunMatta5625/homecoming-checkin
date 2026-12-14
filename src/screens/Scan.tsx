@@ -11,7 +11,7 @@ import { counterLabel } from '../lib/counters.ts'
 import { db } from '../lib/db.ts'
 import { useSyncStatus } from '../lib/hooks.ts'
 import { plural } from '../lib/format.ts'
-import { backCameras, pickCamera } from '../lib/camera.ts'
+import { backCameras, openStaying, pickCamera, showsLiveCamera } from '../lib/camera.ts'
 import { getCampus, useCampus } from '../lib/campus.ts'
 import { normalizeCode, parseQr, qrPayload } from '../lib/ids.ts'
 import { leaveLayers } from '../lib/layers.ts'
@@ -144,13 +144,13 @@ export function ScanScreen() {
       const back = await backCameras()
       const next = back[(back.indexOf(shownCamera(video) ?? '') + 1) % back.length]
       if (!next) return
-      await s.setCamera(next)
+      await openStaying(() => s.setCamera(next), () => showsLiveCamera(video))
       prefs.set({ cameraId: next })
       setLens({ at: back.indexOf(next), of: back.length })
       setTorch(s.isFlashOn())
       setCanTorch(await s.hasFlash().catch(() => false))
     } catch {
-      // That camera would not open: go back to the main one.
+      // That camera would not open or stay open: go back to the main one.
       prefs.set({ cameraId: null })
       setAttempt((n) => n + 1)
     } finally {
