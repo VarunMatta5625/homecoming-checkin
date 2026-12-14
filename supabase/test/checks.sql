@@ -1304,6 +1304,7 @@ begin
     and not has_function_privilege('anon', 'sheet.copy()', 'execute') and not has_function_privilege('authenticated', 'sheet.copy()', 'execute'),
     'app users, signed in or not, cannot reach the sheet copy');
   raise notice 'MIGRATION 27 CHECKS PASSED';
+end $t$;
 
 -- Migration 29: Verification before Security (BLR).
 do $t$
