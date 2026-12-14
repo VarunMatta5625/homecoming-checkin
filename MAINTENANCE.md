@@ -71,6 +71,8 @@ The repository is **archived (read-only)**. To change anything: unarchive it (Se
 
 ## Known issues and accepted risks
 
+- **GitHub Actions would not start on 14 Dec 2026** (every run, on every branch, ended in `startup_failure` with no jobs, including an untouched copy of `main`). It is probably an account or billing limit on the private repository, not a workflow error. The archive commit was verified by hand instead: `supabase/test/harness.sh` passed locally, `npm test` passed except `statsShot.test.ts`, which needs the `modern-screenshot` package installed, and `scripts/check_no_secrets.sh` passed. Check Settings, Actions and the account's billing before relying on CI again.
+
 Open when the project was archived (none blocked an event):
 
 - **Lens-switch black screen** (Android Chrome): seen once on a OnePlus, never reproduced. A defensive fix is on branch `lens-switch-fix` (not merged on purpose; merge only if the bug returns).
