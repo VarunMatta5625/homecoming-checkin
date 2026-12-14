@@ -38,3 +38,14 @@ supabase/campus.local/
 
 # files kept on the desktop only (old plans, one-off runbooks, previous notes)
 /_local/
+
+# tools/: the scripts are tracked, what they read and write is not
+tools/**/.env*
+tools/**/data/
+tools/**/data-onspot/
+tools/**/test-data/
+tools/migration/backups/
+tools/migration/build/
+tools/migration/loads/
+*.dump
+*.xlsx

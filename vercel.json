@@ -1,4 +1,5 @@
 {
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- src public index.html package.json package-lock.json vite.config.ts",
   "rewrites": [
     {
       "source": "/((?!assets/|logos/|sw\\.js|workbox-.*|manifest\\.webmanifest|.*\\..*).*)",

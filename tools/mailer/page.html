@@ -1,0 +1,159 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pass sender</title>
+<style>
+body{font:15px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;color:#1d1d1f}
+h1{margin:0;font-size:22px}h2{font-size:17px;margin:28px 0 8px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+select,input{font:inherit;padding:8px;border:1px solid #ccc;border-radius:8px}
+button{font:inherit;font-weight:600;padding:8px 14px;border:0;border-radius:8px;background:#007367;color:#fff;cursor:pointer}
+button.alt{background:#eee;color:#1d1d1f}button.danger{background:#b00020}button:disabled,button.alt:disabled,button.danger:disabled{background:#bbb;color:#fff;cursor:default}
+#next{background:#fff6e0;border:1px solid #f0d58a;border-radius:10px;padding:14px 16px;margin:16px 0;font-size:17px}
+#drop{display:block;border:2px dashed #bbb;border-radius:10px;padding:22px;text-align:center;cursor:pointer}
+#drop.over{border-color:#007367;background:#eef7f6}
+#testBox{border:2px solid #b00020;border-radius:10px;padding:4px 16px;margin-top:16px}pre{background:#f5f5f7;padding:10px;border-radius:8px;overflow:auto;font-size:12px}
+#msg{min-height:22px;margin:8px 0}.bad{color:#b00020}.ok{color:#007367}.muted{color:#666}
+details{border:1px solid #eee;border-radius:8px;margin:6px 0;padding:8px 12px}summary{cursor:pointer;font-weight:600}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}td{padding:5px 6px;border-top:1px solid #eee;vertical-align:top;word-break:break-word}
+td button{padding:4px 8px;font-size:12px;margin:0 4px 4px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+iframe{width:100%;height:520px;border:1px solid #eee;border-radius:8px}
+</style>
+<header><h1>Homecoming pass sender</h1><label>Campus <select id="campus"><option value="VSKP">Visakhapatnam</option><option value="BLR">Bengaluru</option><option value="HYD">Hyderabad</option></select></label></header>
+<div id="testBox" hidden>
+<p><b>TEST MODE.</b> At most 10 registrations. Nothing here touches the real sent record.</p>
+<div class="row"><button id="clear" class="alt">Clear test data on this page</button><button id="copySql" class="alt">Copy SQL that removes test guests from the database</button></div>
+<pre id="sql">do $$ begin
+  if (select is_live from event_settings) then raise exception 'Event is live: refusing'; end if;
+  update parties set deleted_at = now()
+  where deleted_at is null
+    and import_batch_id in (select id from import_batches where filename like 'TEST-%');
+end $$;</pre>
+</div>
+<div id="next" role="status"></div>
+<label id="drop">Drop a file here, or click to choose it<br><span class="muted">The registrations export, or the pass list from the app. Both as CSV.</span><input id="file" type="file" accept=".csv,text/csv" hidden></label>
+<div id="msg" role="alert"></div>
+
+<h2>Registrations</h2><div id="people" class="muted">Nothing uploaded yet.</div>
+<div class="row"><button id="importBtn">Download import file (new people only)</button><button id="release" class="alt" hidden>I did not import that file</button></div>
+
+<h2>Passes and email</h2><div id="passes" class="muted">No passes yet.</div>
+<div class="row"><input id="testTo" type="email" placeholder="your own email"><button id="test" class="alt">Send up to 3 test emails to me</button></div>
+<div class="row"><button id="send" class="danger">Send</button><button id="stop" class="alt" hidden>Stop</button><span id="progress" class="muted"></span></div>
+
+<h2>The email</h2>
+<div class="row"><label>Subject <input id="subject" size="32"></label><label>Date <input id="date" size="18"></label><label>Daily limit <input id="cap" type="number" min="1" max="2000" style="width:80px"></label></div>
+<div class="row"><input id="note" style="flex:1" placeholder="Optional extra line, for example the venue and time"><button id="saveSettings" class="alt">Save</button></div>
+<iframe id="preview" title="Email preview"></iframe>
+
+<script>
+const $ = (id) => document.getElementById(id)
+let st, timer, filled = false
+const campus = () => $('campus').value
+const say = (t, bad) => { $('msg').textContent = t || ''; $('msg').className = bad ? 'bad' : 'ok' }
+async function post(action, body) {
+  const r = await fetch('/' + action, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ campus: campus(), ...body }) })
+  const data = await r.json()
+  if (!r.ok) throw new Error(data.error)
+  return data
+}
+async function act(action, body, after) {
+  try { const data = await post(action, body); say(data.message); after?.(data) } catch (e) { say(e.message, true) }
+  await load()
+}
+
+const el = (tag, text) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e }
+const button = (text, fn) => { const b = el('button', text); b.className = 'alt'; b.onclick = fn; return b }
+function groups(box, items, defs) {
+  const open = new Set([...box.querySelectorAll('details[open]')].map((d) => d.dataset.k))
+  box.replaceChildren(); box.className = ''
+  for (const [status, label, cells] of defs) {
+    const list = items.filter((i) => i.status === status)
+    if (!list.length) continue
+    const d = el('details'); d.dataset.k = status; d.open = open.has(status) || status === 'ask' || status === 'check' || status === 'oldpass'
+    d.append(el('summary', list.length + ' · ' + label))
+    const t = el('table')
+    for (const i of list) { const tr = t.insertRow(); for (const c of cells(i)) { const td = tr.insertCell(); typeof c === 'string' ? td.textContent = c : td.append(...c) } }
+    d.append(t); box.append(d)
+  }
+}
+const who = (p) => [p.name, p.email]
+
+function nextStep() {
+  const n = (s) => st.people.filter((p) => p.status === s).length
+  const p = (s) => st.passes.filter((x) => x.status === s).length
+  if (st.run?.active) return 'Sending. Keep this Mac awake and this window open.'
+  if (!st.people.length) return 'Step 1: drop the registrations export here.'
+  if (!st.passesAt) return 'Step 2: in the app (Account, Admin, Import guests) press "Download the pass list", then drop that file here.'
+  if (n('ask')) return 'Decide the ' + n('ask') + ' possible duplicate(s) below.'
+  if (st.pending) return 'Step 4: import the downloaded file in the app (' + (st.test ? 'choose Add to the list' : st.mayReplace ? 'first real import: Replace is recommended, after Reset test activity, to clear the test guests' : 'choose Add, never Replace') + '). Then download the pass list again and drop it here.'
+  if (n('new')) return 'Step 3: download the import file for ' + n('new') + ' new people.'
+  if (p('check')) return 'Check your Gmail Sent folder for the ' + p('check') + ' marked below.'
+  if (st.sendable) return 'Step 5: send a test to yourself, look at it, then press Send.'
+  return 'Nothing waiting. New registrations: drop the newest export, then the newest pass list.'
+}
+
+async function load() {
+  st = await (await fetch('/state?campus=' + campus())).json()
+  $('testBox').hidden = !st.test
+  $('next').textContent = nextStep()
+  if (!st.people.length) { $('people').textContent = 'Nothing uploaded yet.'; $('people').className = 'muted' }
+  else groups($('people'), st.people, [
+    ['ask', 'possibly the same person twice', (x) => [x.name + ' · ' + x.email, 'looks like ' + x.twin.name + ' · ' + x.twin.email, [button('Same person: one pass', () => act('decide', { key: x.key, choice: 'same' })), button('Two different people', () => act('decide', { key: x.key, choice: 'different' }))]]],
+    ['new', 'new, not in the database yet', who],
+    ['waiting', 'in the import file, waiting for the pass list', who],
+    ['pass', 'already have a pass', who],
+    ['same', 'second registration of someone (no second pass)', who],
+    ['fix', 'need fixing (correct in the export and upload again)', (x) => [x.name, x.email, x.reasons.join(' ')]],
+    ['notgoing', 'not going', who],
+    ['cancelled', 'in the database but no longer going: remove them in the app', who],
+  ])
+  if (!st.passes.length) { $('passes').textContent = 'No passes yet.'; $('passes').className = 'muted' }
+  else groups($('passes'), st.passes, [
+    ['check', 'may or may not have been sent: look in Gmail Sent', (x) => [x.code, x.name, x.email, [button('It is in Sent', () => act('resolve', { code: x.code, answer: 'wassent' })), button('Not there: send again', () => act('resolve', { code: x.code, answer: 'resend' }))]]],
+    ['oldpass', 'were sent an OLDER pass that no longer works', (x) => [x.code, x.name, x.email, [button('Send the new pass', () => act('resolve', { code: x.code, answer: 'newpass' }))]]],
+    ['ready', 'waiting to be sent', (x) => [x.code, x.name, x.email]],
+    ['failed', 'failed (Send tries again)', (x) => [x.code, x.name, x.email, x.error || '']],
+    ['sent', 'sent', (x) => [x.code, x.name, x.email]],
+    ['double', 'imported twice: remove one in the app, then upload the pass list again', (x) => [x.code, x.name, x.email]],
+    ['noemail', 'no usable email', (x) => [x.code, x.name, x.email]],
+    ['cancelled', 'no longer going (not sent)', (x) => [x.code, x.name, x.email]],
+  ])
+  const running = st.run?.active
+  $('importBtn').disabled = running || !st.passesAt || st.pending > 0 || !st.people.some((p) => p.status === 'new')
+  $('release').hidden = !st.pending
+  $('test').disabled = running || !st.canSend || !st.sendable
+  $('send').disabled = running || !st.canSend || !st.sendable
+  $('send').textContent = 'Send ' + st.sendable + ' pass email(s) to guests'
+  $('stop').hidden = !running
+  $('progress').textContent = (st.run && st.run.campus === campus() ? st.run.done + ' of ' + st.run.total + ' done, ' + st.run.failed + ' failed. ' + st.run.note + ' ' : '') + st.sentToday + ' of ' + st.settings.cap + ' used in the last 24 hours.' + (st.canSend ? '' : ' Gmail is not set up: preview only.')
+  if (!filled) { filled = true; for (const k of ['subject', 'date', 'note', 'cap']) $(k).value = st.settings[k]; $('preview').src = '/preview?campus=' + campus() }
+  clearTimeout(timer)
+  if (running) timer = setTimeout(load, 1500)
+}
+
+async function take(f) {
+  if (!f) return
+  const buf = await f.arrayBuffer()
+  let text
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf) } catch { text = new TextDecoder('windows-1252').decode(buf) }
+  say('Reading ' + f.name + '…')
+  await act('upload', { name: f.name, text }, () => { filled = false })
+}
+$('file').onchange = (e) => { take(e.target.files[0]); e.target.value = '' }
+$('drop').ondragover = (e) => { e.preventDefault(); $('drop').classList.add('over') }
+$('drop').ondragleave = () => $('drop').classList.remove('over')
+$('drop').ondrop = (e) => { e.preventDefault(); $('drop').classList.remove('over'); take(e.dataTransfer.files[0]) }
+$('importBtn').onclick = () => act('importFile', {}, (d) => { const a = el('a'); a.href = URL.createObjectURL(new Blob([d.csv], { type: 'text/csv' })); a.download = d.filename; a.click(); say('Saved ' + d.filename + ' to Downloads.') })
+$('release').onclick = () => { if (confirm('Only if you did NOT import that file in the app. Importing it twice gives people two passes. Continue?')) act('release', {}) }
+$('test').onclick = () => act('test', { to: $('testTo').value.trim() })
+$('send').onclick = () => {
+  const typed = prompt('This emails ' + st.sendable + ' real guests of the ' + $('campus').selectedOptions[0].text + ' campus and cannot be undone.\nType ' + st.sendable + ' to send.')
+  if (typed !== null) act('send', { count: Number(typed) })
+}
+$('stop').onclick = () => act('stop', {})
+$('clear').onclick = () => act('clear', {}, () => { filled = false; say('Page cleared. Now remove the test guests from the database with the SQL.') })
+$('copySql').onclick = () => navigator.clipboard.writeText($('sql').textContent).then(() => say('SQL copied. Paste it into the SQL editor of the campus database and press Run.'))
+$('saveSettings').onclick = () => act('settings', { subject: $('subject').value, date: $('date').value, note: $('note').value, cap: Number($('cap').value) }, () => { filled = false })
+$('campus').value = localStorage.getItem('campus') || 'VSKP'
+$('campus').onchange = () => { localStorage.setItem('campus', campus()); filled = false; say(''); load() }
+load()
+</script>

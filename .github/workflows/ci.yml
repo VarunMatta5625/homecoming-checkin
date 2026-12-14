@@ -15,6 +15,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - name: No secrets or real project addresses in tracked files
+        run: scripts/check_no_secrets.sh
       - run: npm run typecheck
       - run: npm test
       # Placeholder values: the build only needs them to exist. Nothing here talks to a real project.

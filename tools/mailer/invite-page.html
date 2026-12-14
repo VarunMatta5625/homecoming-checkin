@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invitation sender</title>
+<style>
+  body { font: 15px/1.5 -apple-system, sans-serif; max-width: 700px; margin: 0 auto; padding: 20px; color: #1d1d1f }
+  h2 { font-size: 17px; margin-top: 28px }
+  button { font: inherit; font-weight: 600; padding: 8px 18px; border: 0; border-radius: 8px; background: #007367; color: #fff; cursor: pointer }
+  button:disabled { opacity: .4; cursor: default }
+  input[type=email] { font: inherit; padding: 7px; width: 300px }
+  label { display: block }
+  small { color: #666 }
+  #preview { border: 1px solid #ddd; border-radius: 8px; padding: 12px }
+  #status { position: sticky; top: 0; background: #fff3cd; padding: 10px; border-radius: 8px }
+  #status:empty { display: none }
+</style>
+<h1>Invitation sender</h1>
+<p>Subject: <b id="subject"></b></p>
+<p id="status" role="status"></p>
+
+<h2>1. Check the mail</h2>
+<div id="preview"></div>
+
+<h2>2. Send yourself a test</h2>
+<input type="email" id="to" aria-label="Your email address" placeholder="your email address">
+<button id="test">Send test</button>
+
+<h2>3. Send to the list</h2>
+<p><small>Untick anyone to leave out.</small></p>
+<div id="todo"></div>
+<p><button id="send">Send</button></p>
+
+<h2>Not sending</h2>
+<div id="held"></div>
+
+<script>
+  const $ = (id) => document.getElementById(id)
+  const ticked = () => [...document.querySelectorAll('#todo input:checked')].map((b) => b.value)
+  let canSend = false
+
+  function count() {
+    $('send').textContent = 'Send to ' + ticked().length + ' people'
+    $('send').disabled = !canSend || !ticked().length
+  }
+
+  async function load() {
+    const s = await (await fetch('/state')).json()
+    if (s.error) return ($('status').textContent = s.error)
+    canSend = s.canSend
+    $('subject').textContent = s.subject
+    $('preview').innerHTML = s.preview
+    $('todo').replaceChildren(...s.rows.filter((r) => !r.why).map((r) => {
+      const label = document.createElement('label')
+      const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true, value: r.email, onchange: count })
+      const note = Object.assign(document.createElement('b'), { textContent: r.note ? '  (sheet says: ' + r.note + ')' : '' })
+      label.append(box, ' ' + r.name + '  <' + r.email + '>', note)
+      return label
+    }))
+    $('held').replaceChildren(...s.rows.filter((r) => r.why).map((r) => Object.assign(document.createElement('div'), { textContent: r.name + ' (' + r.why + ')' })))
+    $('test').disabled = !canSend
+    if (!canSend) $('status').textContent = 'Gmail is not set up, so this is preview only.'
+    count()
+  }
+
+  async function post(path, body, waiting) {
+    $('status').textContent = waiting
+    $('send').disabled = $('test').disabled = true
+    let out
+    try {
+      out = await (await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()
+    } catch {
+      out = { error: 'No answer from the sender. Reload this page before trying again.' }
+    }
+    await load()
+    $('status').textContent = out.error || out.message
+  }
+
+  $('test').onclick = () => post('/test', { to: $('to').value.trim() }, 'Sending test...')
+  $('send').onclick = () => {
+    const emails = ticked()
+    if (confirm('Send the invitation to ' + emails.length + ' people? This cannot be undone.')) post('/send', { emails }, 'Sending, about a minute. Keep this page open.')
+  }
+  load()
+</script>
+</html>
