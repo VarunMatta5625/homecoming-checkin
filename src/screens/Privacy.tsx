@@ -45,7 +45,7 @@ export function PrivacyScreen() {
       <h2 className="t-head" style={{ margin: '14px 0 0' }}>Where it is stored</h2>
       <p className="t-body" style={{ margin: 0 }}>
         A copy of the guest list (without full mobile numbers or emails) is kept on the volunteer’s phone so that scanning works without signal. It is removed
-        when the volunteer signs out. The main records are held in a database run by Supabase, and the app itself is served by Vercel.
+        when the volunteer signs out. The main records are held in a database run by Supabase, and the app itself is served by Vercel. A backup copy of the guest list, with contact details and check-ins, is kept in a Google Sheet that the organisers control, so check-in can continue if the database is unavailable.
       </p>
 
       <h2 className="t-head" style={{ margin: '14px 0 0' }}>Who can see it</h2>

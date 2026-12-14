@@ -1265,3 +1265,43 @@ begin
   perform _back();
   raise notice 'MIGRATION 26 CHECKS PASSED';
 end $t$;
+
+-- Migration 27: the Google Sheet copy. sheet_reader can run sheet.copy() and nothing else.
+do $t$
+declare pid uuid := '00000000-0000-0000-0000-0000000000f5'; j jsonb; g jsonb; who uuid; ev uuid := gen_random_uuid(); denied boolean := false;
+begin
+  insert into parties (id, pass_code, qr_token, lead_name, batch_year, spouse, children) values (pid, 'GH26-M27A', 'tok-m27a', '=Sheet Guest', 2004, 'yes', 1);
+  insert into party_contacts (party_id, mobile, email) values (pid, '9000027000', 'sheet@example.test');
+  select id into who from staff_users where email = 'volunteer1@homecoming.test';
+  insert into scan_events (id, party_id, checkpoint, qty, n_alumnus, n_spouse, method, actor_id, device_id, client_at)
+    values (gen_random_uuid(), pid, 'entry', 2, 1, 1, 'qr', who, gen_random_uuid(), now()),
+           (ev, pid, 'dinner', 1, 1, 0, 'qr', who, gen_random_uuid(), now());
+  insert into scan_events (id, party_id, checkpoint, action, qty, n_alumnus, voids_event_id, reason, method, actor_id, device_id, client_at)
+    values (gen_random_uuid(), pid, 'dinner', 'void', 1, 1, ev, 'Mistake', 'qr', who, gen_random_uuid(), now());
+
+  execute 'set local role sheet_reader';
+  j := sheet.copy()::jsonb;
+  begin perform 1 from public.party_contacts; exception when insufficient_privilege then denied := true; end;
+  execute 'reset role';
+
+  select jsonb_object_agg(col.name, r.row -> (col.i::int - 1)) into g
+    from jsonb_array_elements(j->'rows') r(row), jsonb_array_elements_text(j->'columns') with ordinality col(name, i)
+    where r.row->>0 = 'GH26-M27A';
+  perform _ok((select bool_and(jsonb_array_length(r) = jsonb_array_length(j->'columns')) from jsonb_array_elements(j->'rows') r), 'every sheet row has one value per column');
+  perform _ok(jsonb_array_length(j->'rows') = (select count(*) from parties where deleted_at is null), 'the sheet copy holds every current guest and no removed one');
+  perform _ok(g->>'Mobile' = '9000027000' and g->>'Email' = 'sheet@example.test' and g->>'Kids' = '1' and g->>'Spouse' = 'yes', 'the sheet copy carries contacts and the party');
+  perform _ok(g->>'Event check-in' = '2' and g->>'Event check-in time' is not null, 'the sheet copy carries check-ins with their time');
+  perform _ok(g->>'Dinner' = '0' and g->>'Dinner time' is null, 'an undone scan is not in the sheet copy');
+  perform _ok(position('tok-m27a' in j::text) = 0, 'the sheet copy holds no QR token');
+  perform _ok(denied, 'sheet_reader cannot read a table');
+  perform _ok(not exists (select 1 from information_schema.tables where table_schema = 'public'
+    and has_table_privilege('sheet_reader', format('%I.%I', table_schema, table_name), 'SELECT')), 'sheet_reader can read no table or view');
+  perform _ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and has_function_privilege('sheet_reader', p.oid, 'execute')
+      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+      and p.proname not in ('_as', '_as_token', '_back', '_try', '_ok', '_ev', '_evc')), 'sheet_reader can run no function in the public schema');
+  perform _ok(not has_schema_privilege('anon', 'sheet', 'usage') and not has_schema_privilege('authenticated', 'sheet', 'usage')
+    and not has_function_privilege('anon', 'sheet.copy()', 'execute') and not has_function_privilege('authenticated', 'sheet.copy()', 'execute'),
+    'app users, signed in or not, cannot reach the sheet copy');
+  raise notice 'MIGRATION 27 CHECKS PASSED';
+end $t$;

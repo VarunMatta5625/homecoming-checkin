@@ -1,10 +1,17 @@
 # Homecoming 2026 check-in: project context
 
-Last updated 30 Nov 2026. This is the single place to start when picking the project up again: what the system is, how it is put together, how it runs in production, what was decided, and what is still open. The pitch and screenshots are in `README.md`; the module-by-module tour is in `docs/CODE_WALKTHROUGH.md` (parts of it predate the hub and stages work, see Open items).
+Last updated 4 Dec 2026. This is the single place to start when picking the project up again: what the system is, how it is put together, how it runs in production, what was decided, and what is still open. The pitch and screenshots are in `README.md`; the module-by-module tour is in `docs/CODE_WALKTHROUGH.md` (parts of it predate the hub and stages work, see Open items).
+
+## One Supabase project (since 7 Dec 2026)
+
+Production uses a single Supabase project for sign-in and all campuses, with one schema per campus (`vskp`, `blr`, `hyd`),
+selected by `schema` in `VITE_CAMPUSES`. Where this file says "campus project", read "campus schema". The old campus
+projects are paused. SQL in `supabase/` written for a project per campus must not be run on the shared project as it is.
+State and steps are in `_local/migration/PLAN.md` (kept off GitHub).
 
 ## What this is
 
-A mobile-first, offline-first PWA for the GITAM Homecoming 2026 alumni event (12 Dec 2026) at three campuses: Visakhapatnam (VSKP), Bengaluru (BLR) and Hyderabad (HYD). Volunteers scan a guest's QR code at each stage of the visit, register on-spot guests and see their own activity. Staff see stats, a needs-review queue and can correct records. Admins manage who can sign in, import the guest list and read the audit log. Primary devices are phones (iPhone and Android) on venue Wi-Fi or mobile data that drops in and out, so every action works offline and syncs later.
+A mobile-first, offline-first PWA for the GITAM Homecoming 2026 alumni event at three campuses: Bengaluru (BLR, 5 Dec 2026), Visakhapatnam (VSKP) and Hyderabad (HYD), both 12 Dec 2026. Volunteers scan a guest's QR code at each stage of the visit, register on-spot guests and see their own activity. Staff see stats, a needs-review queue and can correct records. Admins manage who can sign in, import the guest list and read the audit log. Primary devices are phones (iPhone and Android) on venue Wi-Fi or mobile data that drops in and out, so every action works offline and syncs later.
 
 Deployment: Vercel serves the static build; Supabase (Postgres, Auth, RPCs) is the only backend. There are no servers of our own.
 
@@ -30,7 +37,7 @@ Deployment: Vercel serves the static build; Supabase (Postgres, Auth, RPCs) is t
 npm install
 npm run dev              # http://localhost:5173 (demo data unless the env variables below are set)
 npm run dev:phone        # HTTPS on the LAN, for the iPhone camera
-npm test                 # vitest, 274 tests
+npm test                 # vitest, 296 tests
 npm run typecheck        # tsc -b
 npm run build            # static output in dist/ (SPA rewrite and headers in vercel.json)
 supabase/test/harness.sh # database acceptance checks, over 270, on a throwaway Postgres (needs Docker)
@@ -57,9 +64,12 @@ Android phone over adb: `adb -s <ip:port> reverse tcp:5173 tcp:5173`, then open 
 
 ## Stages and the rules
 
-- Stages in order: Security (BLR only, `campus.securityStep`), Event check-in (counter kind `gate`, stage `entry`), Dinner. Dinner is a check-in into the dinner arena; nothing is served.
-- Who came is recorded by kind: alumnus (exactly 1), spouse (count), kids (count). Every stage records its own.
+- Stages in order: Verification (BLR only, `campus.verificationStep`, migration 29), Security (BLR only, `campus.securityStep`), Event check-in (counter kind `gate`, stage `entry`), Dinner. Dinner is a check-in into the dinner arena; nothing is served.
+- Who came is recorded by kind: alumnus (exactly 1), spouse (count), kids (count), parents (count). Every stage records its own.
 - A stage can count, per kind, at most what the stage before counted; the first stage is capped by the registered party. Any stage may take people in parts and later, and fewer than the stage before.
+- On-spot registration checks the party in at Event check-in. At a campus with Verification or Security (BLR) it records no check-in; the first stage is done separately.
+- Verification can be on only where Security is (database constraint). The campus's first stage takes registrations and the additions at the door. To switch Verification off: `update event_settings set verification_step = false; update counters set active = false where kind = 'verification';`. Phones follow on their next settings refresh (on reload, otherwise within ten minutes).
+- A phone on a build without a stage has its scans at the next stage refused by the server, so update every phone when a stage is switched on.
 - Only an admin can raise the registered party (`admin_raise_party`, reason required, audited), at the first stage.
 - An undo is refused while the next stage still counts those people. A volunteer can undo only their own scan from the same phone within 60 s (the server allows 120 s); staff and admins can undo any.
 - The phone checks all of this against its local copy before writing; the server re-checks every scan in `push_batch` with the same rules. A scan the server refuses stays in the list with the reason and stops counting on the phone.
@@ -74,17 +84,18 @@ Android phone over adb: `adb -s <ip:port> reverse tcp:5173 tcp:5173`, then open 
 
 ## Database (`supabase/`)
 
-- 20 migrations in `supabase/migrations/` (table in `supabase/README.md`). `setup_all.sql` is all of them concatenated, for a new empty project, and CI fails if it is stale. Per campus: `supabase/campus/<campus>.sql` (settings and fake data; the real guest list is loaded from the app).
+- Migrations in `supabase/migrations/` run up to 29; there is no 28, and 27 (the Google Sheet copy) is not on `main` yet (table in `supabase/README.md`). `setup_all.sql` is all of them concatenated, for a new empty project, and CI fails if it is stale. Per campus: `supabase/campus/<campus>.sql` (settings and fake data; the real guest list is loaded from the app).
 - All writes go through SECURITY DEFINER RPCs; tables have read-only row-level security. The roster on every phone holds only the last 4 digits of a mobile number; full mobile and email live in `party_contacts` (staff and up, each lookup audited).
 - Signed-out users can run no function. New functions end their migration with a `revoke ... from public, anon` and a grant to `authenticated`.
 - Acceptance checks (`supabase/test/checks.sql`) run as real roles: unlisted and inactive users get nothing, volunteers cannot reach staff or admin data, replayed batches create no duplicates, undo and cap rules, last-admin guard, append-only events, audit entries, hub token handling.
 - `supabase/probe_campus.sql` is a read-only query that shows which migrations a live campus project has.
 
-## Production setup (as of 30 Nov 2026)
+## Production setup (as of 4 Dec 2026)
 
-- **Vercel:** one project, deployed from `main`. Production variables: `VITE_HUB_URL`, `VITE_HUB_KEY`, `VITE_CAMPUSES`. Preview deployments of other branches have none of them and will not build until they are added.
+- **Vercel:** one project, deployed from `main`. Production variables: `VITE_HUB_URL`, `VITE_HUB_KEY`, `VITE_CAMPUSES`. Preview variables are set for branch `dev` only, so previews of other branches always fail to build; that is expected.
+- **Merging to `main` during an event:** every merge, documentation included, builds a new app version and shows phones the update banner.
 - **Hub project:** Google provider on, Email provider off, Site URL and Redirect URLs list only the production address (plus `http://localhost:5173` for development). Add a preview address only while testing on it.
-- **Campus projects:** `event_settings.hub_issuer` is the hub's auth address; Third-Party Auth trusts the hub; migrations 1 to 20 applied on VSKP, BLR and HYD (verified 30 Nov).
+- **Campus projects:** `event_settings.hub_issuer` is the hub's auth address; Third-Party Auth trusts the hub; migrations 1 to 26 applied on VSKP, BLR and HYD (reported 2 Dec; 26 not probed), and 29 on BLR only (4 Dec).
 - **Google Cloud:** one OAuth client for the hub. Publish the consent screen (Testing to In production) before real volunteers sign in; until then only listed test users can.
 - **Headers (`vercel.json`):** a Content-Security-Policy is sent in report-only mode (script, style, image, media, worker and connect sources limited to the app, `blob:`, and `*.supabase.co`). Switch it to enforcing (header name `Content-Security-Policy`) after checking camera scanning and the installed app on a real phone.
 
@@ -116,7 +127,7 @@ A long QA pass ran 100+ attack attempts against a Docker copy of the database (u
 
 - Pass codes are `<prefix>-` plus 5 characters; the QR carries `<prefix>:` plus a 128-bit random token. The prefix is `event_settings.pass_prefix` (default `GH26`, migration 20), read by the code generator and sent to the app by `get_settings`. Event name and batch-year range are settings too; `EVENT_YEAR` in `src/lib/config.ts` is the offline fallback that all the defaults follow. The privacy page's last-updated date is the build date.
 - Tabs: Scan, Search, Register, Activity, plus Stats for staff. Admin screens open from the Account sheet.
-- Counters live in the `counters` table (kinds `security`, `gate`, `dinner`; 1 to 20 each, set by an admin). Phones copy the list every ten minutes and fall back to a built-in list until then.
+- Counters live in the `counters` table (kinds `verification`, `security`, `gate`, `dinner`; 1 to 20 each, set by an admin). Phones copy the list every ten minutes and fall back to a built-in list until then.
 - Blocked scans are not stored (events are real-world facts only), so Activity does not list them.
 - UI prefs and the session live in localStorage. Each account's last counter is remembered per phone, so the next sign-in skips the counter step.
 - The app version is `package.json` plus the short commit, shown in Account and sent with every heartbeat so a phone on an old build can be spotted.
@@ -128,7 +139,7 @@ A long QA pass ran 100+ attack attempts against a Docker copy of the database (u
 1. **Phone test** of the deployed app: scan a real pass, add to home screen, airplane-mode check-in then sync. Then switch the Content-Security-Policy from report-only to enforcing.
 2. **Keep-alive and backups (not built):** a daily workflow that pings all four projects so none pauses, and an encrypted daily database dump of each campus. Dumps hold guest phone numbers and emails: never upload them unencrypted to a public repository's artifacts.
 3. **Real per-campus values:** event date, venue, number of counters per stage and batch year range for each campus, entered in the campus settings.
-4. **Invitations by email (not built):** a Supabase Edge Function per campus sending each guest their QR through the Gmail API. The credentials used in an earlier test were exposed in a chat: rotate them before any real send.
+4. **Invitations by email:** a local sender (not in this repository) emails each pass through the Gmail API; a Supabase Edge Function version is not built. The credentials used in an earlier test were exposed in a chat: rotate them before any real send.
 5. **Turn on 2FA** on both Supabase accounts and on GitHub before real guest data goes in.
 6. **Real guest list import** per campus, then the final rehearsal: after it, run "Reset test activity" in `supabase/README.md` (deletes all scans and on-spot guests; refuses once `is_live` is true), then Admin, Audit log, "Clear the audit log".
 7. **Docs:** `README.md` needs a rewrite for the hub and stages; the old module walkthrough is no longer in the repo and described the earlier single-project and check-in-only versions (for example `admin_set_gate_count` and the database check count).
@@ -136,6 +147,8 @@ A long QA pass ran 100+ attack attempts against a Docker copy of the database (u
 9. **Screens not built:** renaming counters or adding other kinds one by one; a pending-changes screen (decided not needed for now).
 
 ## Event timeline
+
+Bengaluru is 5 Dec 2026: Verification went live on 4 Dec and still needs a real-phone run through all four stages. The dates below are for the 12 Dec campuses.
 
 Feature freeze 8 Dec. Version freeze and full rehearsal 9 Dec (about 10 phones, offline flapping). Code freeze and final guest import 10 Dec. Every volunteer phone installed, signed in online and roster downloaded 11 Dec. Set `is_live = true` on each campus's morning of 12 Dec.
 
@@ -149,3 +162,4 @@ The repository is kept lean on purpose. These live in the git-ignored `_local/` 
 - Never commit real attendee data, real staff emails or any service-role key. This repository is public. `.env.local`, `.env.*.local`, `*.csv` and `supabase/campus.local/` are gitignored.
 - Never edit a shipped Dexie version: add a new `this.version(n + 1)` with the full layout (`db.test.ts` proves an upgrade keeps unsynced scans).
 - When you add a migration, run `scripts/build_setup_all.sh` and commit the result.
+{"content_type":"terminal","tokens_before":4570,"tokens_after":4570,"token_count_basis":"o200k_base","ratio":0,"basis":"inferred"}

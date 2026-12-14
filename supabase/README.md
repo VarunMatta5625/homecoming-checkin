@@ -32,7 +32,8 @@ Database for the check-in app: schema, row-level security and the RPCs the app c
 | `migrations/20261122000024_spouse_at_door.sql` | A spouse can be added at the door: at a campus's first stage one spouse may be counted above the guest list, like kids and parents (everyone but an admin gives a reason). Replaces one function, safe at any time; apply it before the app that shows the spouse stepper to a guest with no spouse |
 | `migrations/20261122000025_add_to_party_parents.sql` | "Add to party" can add parents as well as spouses and kids. `admin_raise_party` is replaced (it now takes spouses, parents and kids), and `parties.parents` may go up to 10 (the guest list and on-spot form still hold 0 to 2). Apply it just before the app update: the old Add to party sheet gets an error until the app is updated |
 | `migrations/20261122000026_guest_details.sql` | Notes about a guest, collected at Event check-in: location, organisation, designation and a note, all optional. New table `party_details` (no direct access), a new `push_batch` item type `details` so it works offline, `get_party_details` for admins, and the pass list export gains four columns. A save only overwrites the fields it fills in. Replaces `push_batch` and `admin_export_passes`; safe at any time, apply it before the app that shows the details step |
-| `probe_campus.sql` | Read-only. Run it in a campus project's SQL editor to see which migrations (14 to 26) are applied, plus guest, scan and staff counts. Changes nothing |
+| `migrations/20261122000027_sheet_copy.sql` | The Google Sheet copy: a `sheet_reader` login that can run `sheet.copy()` and nothing else, in a schema the API does not expose. Setup is below. Safe at any time; the app does not use it |
+| `probe_campus.sql` | Read-only. Run it in a campus project's SQL editor to see which migrations (14 to 27) are applied, plus guest, scan and staff counts. Changes nothing |
 | `seed_admin.sql` | Your first admin (edit the email first) |
 | `seed_dev.sql` | Fake test accounts and 120 fake parties. Testing only |
 | `test/` | Docker harness that applies everything to a throwaway Postgres and runs the acceptance checks (over 270) |
@@ -43,10 +44,23 @@ When you add a function, end its migration with `revoke execute on function ... 
 
 Run each missing migration in its own paste, in filename order (open the file, copy all, paste into the project's SQL editor, Run). Migrations 10 to 13, 15 to 18 and 20 only add or replace functions, so they are safe at any time. Migrations 21 and 22 add columns and replace the check-in rules: apply them before the app that counts parents. Migration 9 refuses dinner scans and migration 14 changes the event log, so apply those two only with the matching app deployed.
 
-1. Run `probe_campus.sql` in the project. The `m14_done` to `m26_done` columns say which are already there.
+1. Run `probe_campus.sql` in the project. The `m14_done` to `m27_done` columns say which are already there.
 2. Apply the missing ones in order, then run the probe again: every column you applied reads `true`.
 3. Migration 18 makes `whoami()` accept only hub accounts created through Google. Before it, check the hub (Authentication, Users) has no Email-provider users you still need.
 4. Migration 19 refuses guest names outside 2 to 200 characters and a badly formed email. Apply it after the app that enforces the same limits in its forms is live.
+
+## Google Sheet copy
+
+One sheet per campus, rewritten every minute, so the organisers keep the guest list and check-in progress if Supabase is unavailable. Per campus:
+
+1. Run migration 27. Then, in a separate statement that is never saved in the repository: `alter role sheet_reader login password '<24 or more letters and numbers>';`
+2. Database Settings, SSL Configuration: turn on **Enforce SSL on incoming connections**. Google's connector takes no SSL option, so this is what guarantees encryption.
+3. At script.google.com (not from inside a sheet) create a project, paste `scripts/sheet_copy.gs`, and add the script properties `HOST` (Connect, session pooler host), `REF` and `PASSWORD`.
+4. Run `setUp`. It creates the sheet and starts the timer; `stop` ends it. Share the sheet as Viewer. It holds every guest's mobile and email, so give it to as few people as the event needs.
+
+If Supabase goes down: Share, change the chosen people to Editor, find the guest in the **Live** tab, and add a row in **Manual**. Set them back to Viewer afterwards. Manual marks do not flow back into the database. Scans made on phones during an outage are not in the sheet until the phones sync again.
+
+A consumer Google account gets 90 minutes of timer runtime a day across all its scripts, so run `stop` when the sheet is not needed.
 
 ## Turn on the sign-up hook
 
