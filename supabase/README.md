@@ -2,6 +2,8 @@
 
 Database for the check-in app: schema, row-level security and the RPCs the app calls.
 
+> This file describes the **one project per campus** layout that the migrations are written for, which is also what the tests build. Production at the end ran **one project with a schema per campus** (`vskp`, `blr`, `hyd`); how that differs, and the scripts that built it, are in `ARCHITECTURE.md` and `tools/migration/`. The SQL in this folder must not be pasted into that shared project as it is.
+
 ## Files
 
 | File | What it does |
@@ -32,10 +34,12 @@ Database for the check-in app: schema, row-level security and the RPCs the app c
 | `migrations/20261122000024_spouse_at_door.sql` | A spouse can be added at the door: at a campus's first stage one spouse may be counted above the guest list, like kids and parents (everyone but an admin gives a reason). Replaces one function, safe at any time; apply it before the app that shows the spouse stepper to a guest with no spouse |
 | `migrations/20261122000025_add_to_party_parents.sql` | "Add to party" can add parents as well as spouses and kids. `admin_raise_party` is replaced (it now takes spouses, parents and kids), and `parties.parents` may go up to 10 (the guest list and on-spot form still hold 0 to 2). Apply it just before the app update: the old Add to party sheet gets an error until the app is updated |
 | `migrations/20261122000026_guest_details.sql` | Notes about a guest, collected at Event check-in: location, organisation, designation and a note, all optional. New table `party_details` (no direct access), a new `push_batch` item type `details` so it works offline, `get_party_details` for admins, and the pass list export gains four columns. A save only overwrites the fields it fills in. Replaces `push_batch` and `admin_export_passes`; safe at any time, apply it before the app that shows the details step |
-| `migrations/20261122000029_verification_stage.sql` | A Verification stage before Security, switched on for BLR only (`event_settings.verification_step`): it is capped by the registered party, takes the additions at the door, and Security cannot count more than it did. Two `VER-` counters. A phone on an older app has its Security scans of unverified guests refused. (There is no migration 28.) |
+| `migrations/20261122000027_sheet_copy.sql` | The Google Sheet copy: a `sheet` schema with `sheet.copy()` and a login-only role `sheet_reader` that can run it and read nothing else; `scripts/sheet_copy.gs` (Google Apps Script) calls it once a minute and writes the guest list with check-in progress to a sheet, as a backup if the database is down. The QR token is left out. Give the role its password in a separate statement that is never committed. Safe at any time |
+| `migrations/20261122000029_verification_stage.sql` | A Verification stage before Security, switched on for BLR only (`event_settings.verification_step`): it is capped by the registered party, takes the additions at the door, and Security cannot count more than it did. Two `VER-` counters. A phone on an older app has its Security scans of unverified guests refused. (There is no migration 28: the number was skipped.) |
 | `migrations/20261122000030_alumni.sql` | The campus alumni directory (27 is the sheet copy). New table `alumni` (no direct access), `get_alumni` (every active staff member: this campus's people and those with no campus), `search_alumni` (online, every campus; both give the last 4 digits of the mobile only and no email), `get_alumni_contact` (admin, audited). Replaces `audit_feed`. Safe at any time. Load the list afterwards: "Load the alumni directory" |
+| `migrations/20261122000031_audit_clear_where.sql` | `admin_clear_audit_log` gets the `where id` that hosted Supabase insists on (the version in migration 13 failed there with "UPDATE requires a WHERE clause"). Written after the fix was applied by hand on 4 Dec 2026; safe to run again |
 | `migrations/20261122000032_siblings.sql` | Siblings, a fifth kind counted at the door like parents and never on the guest list: `scan_events.n_siblings`, up to 3 for a volunteer or staff member and 50 for an admin or dev at the first stage, with a reason above the list. Later stages are capped by the stage before. Replaces `_stage_totals` (it now returns siblings too), `_push_event` and `party_state` (sibling columns at the end), and adds siblings to `get_snapshot` and `audit_feed` in place. Apply it before the app that sends siblings. (31 is kept for the audit-log clear fix.) |
-| `probe_campus.sql` | Read-only. Run it in a campus project's SQL editor to see which migrations (14 to 30) are applied, plus guest, scan and staff counts. Changes nothing |
+| `probe_campus.sql` | Read-only. Run it in a campus project's SQL editor to see which migrations (14 to 32) are applied, plus guest, scan and staff counts. Changes nothing |
 | `seed_admin.sql` | Your first admin (edit the email first) |
 | `seed_dev.sql` | Fake test accounts and 120 fake parties. Testing only |
 | `test/` | Docker harness that applies everything to a throwaway Postgres and runs the acceptance checks (over 270) |
@@ -57,10 +61,10 @@ Running migration 6 only creates the function. In the dashboard open Authenticat
 
 ## Set up a hosted project
 
-1. Create a project at supabase.com. Pick the region closest to the venue (this project uses Sydney, `ap-southeast-2`). Save the database password somewhere safe.
+1. Create a project at supabase.com. Pick the region closest to the venue (the production hub ran in Tokyo; any region works). Save the database password somewhere safe.
 2. Open **SQL editor**. Run the migration files in filename order, each in its own run (or run `setup_all.sql` once on a new project). After adding a migration, run `scripts/build_setup_all.sh` to rebuild `setup_all.sql`; CI fails if you forget.
 3. Run `seed_dev.sql` for fake data and test accounts. (For a real event, run `seed_admin.sql` instead, and load the real guest list from the app: Account, Admin, Import guests. The app gives you a CSV template and a PDF guide. No script and no service-role key is needed.)
-4. Sign-in is Google only (Authentication, Sign In / Providers, Google; setup is in `CONTEXT.md`). Add your first admin with `seed_admin.sql` (edit the email first), or add people later from the app (Admin, Users). `seed_dev.sql` also adds fake `@homecoming.test` rows; they cannot sign in, and the cleanup SQL in `CONTEXT.md` removes them.
+4. Sign-in is Google only (Authentication, Sign In / Providers, Google; setup is in `MAINTENANCE.md`). Add your first admin with `seed_admin.sql` (edit the email first), or add people later from the app (Admin, Users). `seed_dev.sql` also adds fake `@homecoming.test` rows; they cannot sign in, and `tools/` has no cleanup for them, so delete them from `staff_users` by hand.
 5. **Project Settings, API**: copy the **Project URL** and the **anon public** key into `.env.local` at the project root. Never copy the `service_role` key into the app.
 
 ```
@@ -93,7 +97,7 @@ Phones keep their local copy until they sign out and back in, so sign out (and b
 
 ## Load the alumni directory
 
-Real personal data: keep the files off this repository (the maker script and its output live in the git-ignored `_local/alumni/`).
+Real personal data: keep the files off this repository (the maker script and its output live in `tools/alumni/`, which holds the scripts but never the data).
 
 Every campus project gets the same file with everyone in it.
 

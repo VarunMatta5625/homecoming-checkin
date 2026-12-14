@@ -2,6 +2,8 @@
 -- Use it only to start a project over: run this, then setup_all.sql, then supabase/campus/<campus>.sql (each in its own paste).
 -- Not touched: the auth schema (Google sign-ins stay), extensions, Supabase's own schemas. The sign-up hook function is
 -- dropped with the rest and recreated by setup_all.sql; until then nobody can sign up.
+drop schema if exists sheet cascade;   -- the Google Sheet copy (migration 27); its login, sheet_reader, stays
+
 do $$
 declare r record;
 begin

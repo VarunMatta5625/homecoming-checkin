@@ -19,6 +19,7 @@ select
   position('add a spouse, kids' in pg_get_functiondef('public._push_event(public.staff_users, jsonb)'::regprocedure)) > 0 as m24_done,
   position('p_add_parents' in pg_get_functiondef('public.admin_raise_party(uuid, integer, integer, integer, text)'::regprocedure)) > 0 as m25_done,
   exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'party_details') as m26_done,
+  exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'sheet' and p.proname = 'copy') as m27_done,
   exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'event_settings' and column_name = 'verification_step') as m29_done,
   exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'get_alumni') as m30_done,
   exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'scan_events' and column_name = 'n_siblings') as m32_done,
